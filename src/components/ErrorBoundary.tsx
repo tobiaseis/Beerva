@@ -13,15 +13,16 @@ type ErrorBoundaryProps = {
 type ErrorBoundaryState = {
   hasError: boolean;
   error: Error | null;
+  showDetails: boolean;
 };
 
 export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
   constructor(props: ErrorBoundaryProps) {
     super(props);
-    this.state = { hasError: false, error: null };
+    this.state = { hasError: false, error: null, showDetails: false };
   }
 
-  static getDerivedStateFromError(error: Error): ErrorBoundaryState {
+  static getDerivedStateFromError(error: Error): Partial<ErrorBoundaryState> {
     return { hasError: true, error };
   }
 
@@ -48,7 +49,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
     if (Platform.OS === 'web' && typeof window !== 'undefined') {
       window.location.reload();
     } else {
-      this.setState({ hasError: false, error: null });
+      this.setState({ hasError: false, error: null, showDetails: false });
     }
   };
 
@@ -61,9 +62,25 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
           <Text style={styles.body}>
             The app ran into an unexpected error. Tap below to reload and try again.
           </Text>
-          <TouchableOpacity style={styles.button} onPress={this.handleReload} activeOpacity={0.75}>
+          <TouchableOpacity style={styles.button} onPress={this.handleReload} activeOpacity={0.75} accessibilityRole="button">
             <Text style={styles.buttonText}>Reload App</Text>
           </TouchableOpacity>
+          {/* The message, so a screenshot of this screen says what broke. */}
+          {this.state.error ? (
+            this.state.showDetails ? (
+              <Text style={styles.details} selectable>
+                {this.state.error.message || this.state.error.name || 'Unknown error'}
+              </Text>
+            ) : (
+              <TouchableOpacity
+                style={styles.detailsToggle}
+                onPress={() => this.setState({ showDetails: true })}
+                accessibilityRole="button"
+              >
+                <Text style={styles.detailsToggleText}>Show details</Text>
+              </TouchableOpacity>
+            )
+          ) : null}
         </View>
       );
     }
@@ -105,5 +122,20 @@ const styles = StyleSheet.create({
     color: colors.background,
     fontWeight: '800',
     fontSize: 16,
+  },
+  detailsToggle: {
+    minHeight: 44,
+    paddingHorizontal: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  detailsToggleText: {
+    ...typography.bodyMuted,
+    textDecorationLine: 'underline',
+  },
+  details: {
+    ...typography.caption,
+    textAlign: 'center',
+    maxWidth: 320,
   },
 });

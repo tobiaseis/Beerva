@@ -9,6 +9,7 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 const { ME, profiles, feedSessions, challenge, rpc, tables, activeSession, activeSessionBeers, LIVE_SESSION_ID } = require('./fixtures');
+const { acceptRealtime } = require('./fakeRealtime');
 
 let chromium;
 try {
@@ -32,16 +33,21 @@ const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers
 const CRAWL_LIVE_ID = '50000000-0000-4000-8000-000000000001';
 const crawlRow = (startedAt) => ({ id: CRAWL_LIVE_ID, user_id: ME, status: 'active', started_at: startedAt, ended_at: null, published_at: null, hangover_score: null, created_at: startedAt });
 
+const boundaryErrors = [];
+
 const openContext = async (browser, { activeSessionStartedAt = null, isAdmin = false, fixedTime = null, crawl = false } = {}) => {
   const mutations = [];
   const written = new Map();
+  const realtimeJoins = [];
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
   await context.addInitScript(([key, value, userId]) => {
     window.localStorage.setItem(key, value);
     window.localStorage.setItem(`beerva.pushReminder.seen.${userId}`, '1');
     window.localStorage.setItem('beerva.installPrompt.dismissedAt', String(Date.now()));
   }, [`sb-${REF}-auth-token`, JSON.stringify(authSession), ME]);
-  await context.routeWebSocket(/.*/, (ws) => ws.close());
+  // Realtime joins are accepted, as the real server does, so channels go live
+  // and a channel bug crashes here rather than only on phones.
+  await context.routeWebSocket(/.*/, (ws) => acceptRealtime(ws, realtimeJoins));
   await context.route('**/*', (route) => {
     const request = route.request();
     const url = new URL(request.url());
@@ -114,6 +120,15 @@ const openContext = async (browser, { activeSessionStartedAt = null, isAdmin = f
   if (fixedTime) await page.clock.setSystemTime(new Date(fixedTime));
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
+  // The error boundary catches render and effect errors, so they never reach
+  // pageerror. React still logs them; count those as errors too, here and in
+  // the run-wide check at the end.
+  page.on('console', (message) => {
+    if (message.type() !== 'error' || !/ErrorBoundary caught/.test(message.text())) return;
+    const text = message.text().split('\n')[0];
+    errors.push(text);
+    boundaryErrors.push(text);
+  });
   // Alerts (web uses window.alert) are recorded and dismissed, so a flow can
   // check that no pop-up appeared, or report the one that did.
   const dialogs = [];
@@ -121,7 +136,7 @@ const openContext = async (browser, { activeSessionStartedAt = null, isAdmin = f
     dialogs.push(dialog.message());
     dialog.dismiss().catch(() => {});
   });
-  return { context, page, errors, mutations, dialogs };
+  return { context, page, errors, mutations, dialogs, realtimeJoins };
 };
 
 const visible = async (page, text) => {
@@ -168,6 +183,28 @@ const visible = async (page, text) => {
       }
       ok('each tab opens its screen at /, /compete, /log, /mates, /me');
       assert.deepEqual(errors, []);
+      await context.close();
+    }
+
+    // 1b. Home and Mates back and forth. Both show who's out and listen for
+    // changes over realtime. They once shared one channel name, and opening
+    // Mates after Home threw and put up the error screen.
+    {
+      const { context, page, errors, realtimeJoins } = await openContext(browser);
+      await page.goto(`${base}/`);
+      await page.getByRole('tab').first().waitFor({ timeout: 20000 });
+      for (let round = 0; round < 3; round += 1) {
+        await page.getByRole('tab', { name: /^Mates/ }).click();
+        await page.getByPlaceholder('Search users').waitFor({ timeout: 15000 });
+        await page.getByRole('tab', { name: /^Home/ }).click();
+        await page.getByText('Beerva', { exact: true }).first().waitFor({ timeout: 15000 });
+      }
+      await page.waitForTimeout(500);
+      assert.equal(await page.getByText('Something went wrong', { exact: true }).count(), 0, 'no error screen');
+      const liveMateChannels = new Set(realtimeJoins.filter((topic) => topic.includes('live-mate-sessions')));
+      assert.ok(liveMateChannels.size >= 2, `Home and Mates each joined their own live mates channel: ${[...liveMateChannels].join(', ')}`);
+      assert.deepEqual(errors, []);
+      ok('switching between Home and Mates keeps both listening, with no error screen');
       await context.close();
     }
 
@@ -542,6 +579,7 @@ const visible = async (page, text) => {
       assert.deepEqual(errors, []);
       await context.close();
     }
+    assert.deepEqual(boundaryErrors, [], 'no flow hit the error screen');
   } finally {
     await browser.close();
     server.kill();

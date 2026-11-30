@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { supabase } from './supabase';
+import { watchPostgresChanges } from './realtimeChannels';
 
 type NotificationsContextValue = {
   unreadCount: number;
@@ -61,27 +62,15 @@ export const NotificationsProvider = ({ children }: { children: React.ReactNode 
   }, [refresh]);
 
   useEffect(() => {
-    if (!userId) return;
+    if (!userId) return undefined;
 
-    const channel = supabase
-      .channel(`notifications-ctx-${userId}`)
-      .on(
-        'postgres_changes',
-        {
-          event: 'INSERT',
-          schema: 'public',
-          table: 'notifications',
-          filter: `user_id=eq.${userId}`,
-        },
-        () => {
-          setUnreadCount((prev) => prev + 1);
-        },
-      )
-      .subscribe();
-
-    return () => {
-      supabase.removeChannel(channel);
-    };
+    return watchPostgresChanges(
+      `notifications-ctx-${userId}`,
+      { event: 'INSERT', schema: 'public', table: 'notifications', filter: `user_id=eq.${userId}` },
+      () => {
+        setUnreadCount((prev) => prev + 1);
+      },
+    );
   }, [userId]);
 
   return (

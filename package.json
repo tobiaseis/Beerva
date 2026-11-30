@@ -95,6 +95,7 @@
     "test:me-redesign": "node scripts/meRedesign.test.js",
     "test:mates-redesign": "node scripts/matesRedesign.test.js",
     "test:polish-redesign": "node scripts/polishRedesign.test.js",
+    "test:realtime-channels": "node scripts/realtimeChannels.test.js",
     "qa:navigation": "node scripts/qa/checkNavigation.js",
     "qa:audit": "node scripts/qa/auditScreens.js --strict",
     "qa:screens": "node scripts/qa/captureScreens.js --extra settings"

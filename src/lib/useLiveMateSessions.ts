@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { fetchLiveMateSessions, LiveMateSession } from './liveMateSessions';
+import { watchPostgresChanges } from './realtimeChannels';
 import { supabase } from './supabase';
 
 type LiveMateSessionsState = {
@@ -67,27 +68,17 @@ export const useLiveMateSessions = (): LiveMateSessionsState => {
     };
   }, [refresh]);
 
+  // Home and Mates both use this hook, so each gets its own channel.
   useEffect(() => {
     if (!userId) return undefined;
 
-    const channel = supabase
-      .channel(`live-mate-sessions-${userId}`)
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'live_mate_sessions',
-        },
-        () => {
-          refresh();
-        },
-      )
-      .subscribe();
-
-    return () => {
-      supabase.removeChannel(channel);
-    };
+    return watchPostgresChanges(
+      `live-mate-sessions-${userId}`,
+      { event: '*', schema: 'public', table: 'live_mate_sessions' },
+      () => {
+        refresh();
+      },
+    );
   }, [refresh, userId]);
 
   return { sessions, loading, error, refresh };

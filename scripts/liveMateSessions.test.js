@@ -168,9 +168,12 @@ assert.match(liveMateHookSource, /export const useLiveMateSessions = \(\)/, 'hoo
 assert.match(liveMateHookSource, /fetchLiveMateSessions\(\)/, 'hook should fetch live sessions through the shared client API');
 assert.match(liveMateHookSource, /supabase\.auth\.getSession\(\)/, 'hook should avoid RPC calls when no user session exists');
 assert.match(liveMateHookSource, /supabase\.auth\.onAuthStateChange/, 'hook should refresh on auth state changes');
-assert.match(liveMateHookSource, /\.channel\(`live-mate-sessions-\$\{userId\}`\)/, 'hook should create a user-scoped realtime channel');
+// Through watchPostgresChanges, which gives each caller its own channel
+// (Home and Mates both use this hook) and closes it on cleanup; see
+// realtimeChannels.test.js.
+assert.match(liveMateHookSource, /watchPostgresChanges\(\s*`live-mate-sessions-\$\{userId\}`/, 'hook should create a user-scoped realtime channel');
 assert.match(liveMateHookSource, /table: 'live_mate_sessions'/, 'hook should subscribe to live_mate_sessions changes');
-assert.match(liveMateHookSource, /supabase\.removeChannel\(channel\)/, 'hook should clean up realtime channels');
+assert.match(liveMateHookSource, /return watchPostgresChanges\(/, 'hook should clean up realtime channels');
 assert.match(liveMateHookSource, /setSessions\(\[\]\)/, 'hook should clear sessions when signed out or empty');
 
 // Redesign phase 3: the pulsing header button became the "Out now" strip at

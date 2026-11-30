@@ -16,6 +16,7 @@ const path = require('node:path');
 const { spawn } = require('node:child_process');
 const { PNG } = require('pngjs');
 const { ME, profiles, feedSessions, challenge, rpc, tables, activeSession, activeSessionBeers, LIVE_SESSION_ID } = require('./fixtures');
+const { acceptRealtime } = require('./fakeRealtime');
 
 let chromium;
 try {
@@ -198,7 +199,7 @@ const brassShare = (buffer) => {
         window.localStorage.setItem(`beerva.pushReminder.seen.${userId}`, '1');
         window.localStorage.setItem('beerva.installPrompt.dismissedAt', String(Date.now()));
       }, [`sb-${REF}-auth-token`, JSON.stringify(authSession), ME]);
-      await context.routeWebSocket(/.*/, (ws) => ws.close());
+      await context.routeWebSocket(/.*/, (ws) => acceptRealtime(ws));
       await context.route('**/*', (route) => {
         const url = new URL(route.request().url());
         if (url.hostname === 'localhost') return route.continue();
