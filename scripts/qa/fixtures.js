@@ -43,6 +43,27 @@ const feedSessions = [
   session('10000000-0000-4000-8000-000000000004', JONAS, 'Charlie Scott\'s', 2900),
 ];
 
+// A published pub crawl by sofie with three stops, so the crawl card renders.
+const CRAWL_ID = '20000000-0000-4000-8000-000000000001';
+const crawl = {
+  id: CRAWL_ID, user_id: SOFIE, status: 'published', started_at: minutesAgo(900), ended_at: minutesAgo(620),
+  published_at: minutesAgo(600), hangover_score: null, created_at: minutesAgo(900),
+};
+const crawlStops = ['Kroen', 'Bodega', 'Ølbaren'].map((pubName, index) => ({
+  id: `20000000-0000-4000-8000-00000000010${index}`, pub_crawl_id: CRAWL_ID, crawl_stop_order: index + 1, pub_id: null,
+  pub_name: pubName, image_url: null, comment: index === 1 ? 'Best bartender in town' : null,
+  started_at: minutesAgo(900 - index * 90), ended_at: minutesAgo(820 - index * 90), published_at: minutesAgo(600), created_at: minutesAgo(900 - index * 90),
+}));
+const crawlBeers = crawlStops.map((stop, index) => ({
+  id: `${stop.id}-b`, session_id: stop.id, beer_name: index === 2 ? 'Mikkeller IPA' : 'Pilsner', volume: index === 2 ? '33cl' : '50cl',
+  quantity: index === 0 ? 2 : 1, abv: index === 2 ? 6.5 : 4.6, consumed_at: stop.started_at, created_at: stop.started_at, excluded_from_stats: false,
+}));
+
+const liveMates = [
+  { id: 'live-mads', user_id: MADS, session_id: '30000000-0000-4000-8000-000000000001', pub_crawl_id: null, username: 'mads', avatar_url: null, current_pub_name: 'Kroen', started_at: minutesAgo(70), last_activity_at: minutesAgo(5), true_pints: 2.1, is_pub_crawl: false },
+  { id: 'live-jonas', user_id: JONAS, session_id: '30000000-0000-4000-8000-000000000002', pub_crawl_id: '30000000-0000-4000-8000-0000000000aa', username: 'jonas_with_a_long_name', avatar_url: null, current_pub_name: 'Charlie Scott\'s', started_at: minutesAgo(150), last_activity_at: minutesAgo(12), true_pints: 4.4, is_pub_crawl: true },
+];
+
 const detailRow = (row) => ({
   session_id: row.id,
   author_username: profiles[row.user_id].username,
@@ -98,6 +119,7 @@ const notifications = [
   { id: 'n1', user_id: ME, actor_id: SOFIE, type: 'cheer', reference_id: feedSessions[1].id, read: false, created_at: minutesAgo(25), metadata: { target_type: 'session' } },
   { id: 'n2', user_id: ME, actor_id: ME, type: 'weekly_recap', reference_id: null, read: false, created_at: minutesAgo(60), metadata: { week_start: '2026-11-23', nights_out: 3, seen_by: 12, mates_out: 3 } },
   { id: 'n3', user_id: ME, actor_id: MADS, type: 'follow', reference_id: null, read: true, created_at: minutesAgo(3000), metadata: {} },
+  { id: 'n4', user_id: ME, actor_id: JONAS, type: 'follow', reference_id: null, read: true, created_at: minutesAgo(15000), metadata: {} },
 ];
 
 const rpc = {
@@ -108,7 +130,7 @@ const rpc = {
   get_official_challenges: () => [challenge],
   get_challenge_detail: () => ({ ...challenge, leaderboard, leaderboards: { local: { entrants_count: 3, current_user_rank: 2, leaderboard }, global: { entrants_count: 3, current_user_rank: 2, leaderboard } } }),
   get_weekly_recap: () => recap,
-  get_live_mate_sessions: () => [],
+  get_live_mate_sessions: () => liveMates,
   get_profile_stats: () => [{ total_pints: 42.5, unique_pubs: 11, avg_abv: 5.1, max_session_pints: 6.2, current_streak: 0 }],
 };
 
@@ -122,6 +144,7 @@ const tables = {
   },
   follows: () => [MADS, SOFIE, JONAS].map((id) => ({ follower_id: ME, following_id: id })),
   sessions: (params) => {
+    if ((params.get('pub_crawl_id') || '').startsWith('in.')) return crawlStops;
     const id = (params.get('id') || '').replace(/^eq\./, '');
     if (id) return feedSessions.filter((row) => row.id === id);
     if (params.get('hide_from_feed') === 'eq.false') return Number(params.get('offset') || 0) === 0 ? feedSessions : [];
@@ -130,6 +153,8 @@ const tables = {
     return userId ? feedSessions.filter((row) => row.user_id === userId) : [];
   },
   notifications: () => notifications,
+  pub_crawls: (params) => (params.get('status') === 'eq.published' && Number((params.get('offset') || '0')) === 0 ? [crawl] : []),
+  session_beers: (params) => ((params.get('session_id') || '').includes(crawlStops[0].id) ? crawlBeers : []),
 };
 
 module.exports = { ME, profiles, feedSessions, challenge, rpc, tables };

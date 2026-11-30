@@ -259,3 +259,17 @@ Every phase ships to master on its own: tests green, screenshots reviewed agains
 ## 10. Next Step
 
 Phase 0: build the six mockups and approve the direction, font and palette. Then write the detailed Phase 1 plan from the approved values.
+
+---
+
+## 11. Progress log
+
+**Phase 3 (Home), built on the redesign branch**
+- "Out now" strip replaces the header live button. A face opens that mate's live photos; "See all" opens the existing live mates list.
+- One context card above the feed, picked by `pickHomeContextCard` (`src/lib/homeContext.ts`): last week's recap from Sunday 18:00 to the end of Tuesday, then "keep your N-week streak" from Thursday if you haven't been out, then your joined challenge. The recap and streak cards can be hidden; opening the recap hides it too. Hidden cards are remembered per user and per week on the device.
+- Post cards (session and crawl) lead with the place in the display face. The author, time and "nights in a row" sit underneath as a byline. A crawl reads "Kroen to Ølbaren", with a "via" line for the stops in between.
+- "More stats" is a paper receipt (`src/components/Receipt.tsx`): drink lines, then drinks, true pints, units, ABV and chug. Crawl receipts list each stop with its drinks and note. Drinking buddies and suspicious-drink badges are kept.
+- Your own posts get an "Add a photo" nudge for 48 hours if they have no photo. It opens the post editor.
+- Notifications are grouped as Today, This week and Earlier. The inline actions are unchanged.
+- Post detail reuses the same cards, so it picked up the new layout without separate changes.
+- Deferred: splitting `FeedScreen.tsx` into `home/` modules. About 26 source tests read that file, so the split gets its own behaviour-only change. New pieces went into their own files instead.

@@ -1148,7 +1148,8 @@ assert.match(
 
 const feedScreenSource = read(feedScreenPath);
 assert.match(feedScreenSource, /fetchJoinedActiveChallengeSummary/, 'Feed should load joined active challenge summary');
-assert.match(feedScreenSource, /challengePreviewStrip/, 'Feed should render a compact challenge strip');
+// Redesign phase 3: the challenge strip became one of the Home context cards.
+assert.match(feedScreenSource, /<HomeContextCard\s+kind="challenge"/, 'Feed should show the joined challenge as a compact Home card');
 assert.doesNotMatch(feedScreenSource, /challengePreviewCard/, 'Feed should not render a large challenge card');
 assert.match(feedScreenSource, /navigation\.navigate\('ChallengeDetail'/, 'Feed strip should open challenge detail');
 assert.match(

@@ -1,8 +1,8 @@
 import React, { useState, useCallback, useEffect, useRef } from 'react';
 import { View, Text, StyleSheet, FlatList, Image, ActivityIndicator, RefreshControl, TouchableOpacity, Pressable, Alert, Platform, Animated, Modal, KeyboardAvoidingView, ScrollView } from 'react-native';
 import { colors } from '../theme/colors';
-import { typography } from '../theme/typography';
-import { Beer, ChevronDown, ChevronUp, Edit3, MapPin, Trash2, Bell, AlertTriangle, RefreshCw, MessageCircle, Send, Trophy, X } from 'lucide-react-native';
+import { fontFamily, typography } from '../theme/typography';
+import { Beer, ChevronDown, ChevronUp, Edit3, ImagePlus, Trash2, Bell, AlertTriangle, RefreshCw, MessageCircle, Send, X } from 'lucide-react-native';
 import { supabase } from '../lib/supabase';
 import { FeedComment, FeedItem, FeedSession, ProfilePreview } from '../lib/feedTypes';
 import { fetchFeedPage } from '../lib/feedApi';
@@ -29,6 +29,8 @@ import { PostViewsSummary } from '../components/PostViewsSummary';
 import { PostViewersModal } from '../components/PostViewersModal';
 import type { PostViewTarget } from '../lib/postViews';
 import { IgnoredDrinkBadge } from '../components/IgnoredDrinkBadge';
+import { Receipt, ReceiptLine, ReceiptRow, ReceiptRule } from '../components/Receipt';
+import { isWithinPhotoNudgeWindow } from '../lib/postPlace';
 import { getBeerLine, getSessionBeerSummary, SessionBeer } from '../lib/sessionBeers';
 import {
   formatChugDuration,
@@ -46,12 +48,15 @@ import { togglePubCrawlCheers, addPubCrawlComment } from '../lib/pubCrawlsApi';
 import { calculateAlcoholUnits } from '../lib/alcoholUnits';
 import { MentionCandidate } from '../lib/mentions';
 import { notifyContentMentionsSafely } from '../lib/mentionNotifications';
-import { ChallengeSummary, formatChallengeProgress, formatChallengeRank } from '../lib/challenges';
+import { ChallengeSummary, formatChallengeProgress } from '../lib/challenges';
 import { fetchJoinedActiveChallengeSummary, joinChallenge } from '../lib/challengesApi';
 import { fetchOfficialPostLinkedChallengeSummaries } from '../lib/officialFeedPostsApi';
 import { OfficialFeedPostCard } from '../components/OfficialFeedPostCard';
 import { FakeBeerUnlockOverlay } from '../components/FakeBeerUnlockOverlay';
-import { LiveMateButton } from '../components/LiveMateButton';
+import { OutNowStrip } from '../components/OutNowStrip';
+import { HomeContextCard } from '../components/HomeContextCard';
+import { useHomeContextCard } from '../lib/useHomeContextCard';
+import { formatChallengeCardLine, getStreakNudgeCopy } from '../lib/homeContext';
 import { LiveMateSessionsSheet } from '../components/LiveMateSessionsSheet';
 import { LiveSessionPhotoPreviewModal } from '../components/LiveSessionPhotoPreviewModal';
 import { requestWebMotionPermission } from '../lib/webMotionPermission';
@@ -317,6 +322,8 @@ export const FeedSessionCard = React.memo(({
     [item.image_url, item.session_photos]
   );
   const sessionPhotoSignature = sessionPhotoUrls.join('|');
+  // Own posts without a photo get a nudge while the night is still fresh.
+  const showPhotoNudge = isOwnPost && sessionPhotoUrls.length === 0 && isWithinPhotoNudgeWindow(item.created_at, new Date());
 
   React.useEffect(() => () => {
     if (pendingImageOpenRef.current) {
@@ -398,9 +405,11 @@ export const FeedSessionCard = React.memo(({
     <Surface padded={false} style={styles.card}>
       <View style={styles.cardHeader}>
         <TouchableOpacity
-          style={styles.profileLink}
+          style={styles.avatarLink}
           onPress={() => onOpenProfile(item.user_id)}
           activeOpacity={0.75}
+          accessibilityRole="button"
+          accessibilityLabel={`Open ${username}'s profile`}
         >
           <StreakAvatar
             uri={item.profiles?.avatar_url}
@@ -412,16 +421,33 @@ export const FeedSessionCard = React.memo(({
             streak={item.author_current_streak || 0}
             weeklyStreak={item.author_weekly_streak || 0}
           />
-          <View style={styles.userInfo}>
-            <Text style={styles.userName} numberOfLines={1}>{username}</Text>
-            <Text style={styles.timeText}>{getTimeAgo(item.created_at)}</Text>
-            {shouldShowNightsInARow(item.nights_in_a_row) ? (
-              <Text style={styles.nightsInARowText} numberOfLines={1}>
-                🔥 {formatNightsInARow(item.nights_in_a_row as number)}
-              </Text>
-            ) : null}
-          </View>
         </TouchableOpacity>
+        <View style={styles.headerText}>
+          <TouchableOpacity
+            style={styles.placeLink}
+            onPress={() => openMaps(item.pub_name)}
+            activeOpacity={0.7}
+            accessibilityRole="link"
+            accessibilityLabel={`Open ${item.pub_name} in Maps`}
+          >
+            <Text style={styles.placeTitle} numberOfLines={2}>{item.pub_name}</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.bylineRow}
+            onPress={() => onOpenProfile(item.user_id)}
+            activeOpacity={0.75}
+            accessibilityRole="button"
+            accessibilityLabel={`${username}, ${getTimeAgo(item.created_at)}`}
+          >
+            <Text style={styles.userName} numberOfLines={1}>{username}</Text>
+            <Text style={styles.timeText} numberOfLines={1}>{getTimeAgo(item.created_at)}</Text>
+          </TouchableOpacity>
+          {shouldShowNightsInARow(item.nights_in_a_row) ? (
+            <Text style={styles.nightsInARowText} numberOfLines={1}>
+              🔥 {formatNightsInARow(item.nights_in_a_row as number)}
+            </Text>
+          ) : null}
+        </View>
         {isOwnPost ? (
           <View style={styles.ownerActions}>
             <TouchableOpacity
@@ -520,23 +546,27 @@ export const FeedSessionCard = React.memo(({
             ) : null}
           </View>
         </View>
+      ) : showPhotoNudge ? (
+        <TouchableOpacity
+          style={styles.addPhotoNudge}
+          onPress={() => onEditSession(item)}
+          activeOpacity={0.78}
+          accessibilityRole="button"
+          accessibilityLabel="Add a photo to this post"
+        >
+          <View style={styles.addPhotoIcon}>
+            <ImagePlus color={colors.primary} size={18} />
+          </View>
+          <View style={styles.addPhotoCopy}>
+            <Text style={styles.addPhotoTitle}>Add a photo</Text>
+            <Text style={styles.addPhotoHint}>Show your mates what the night looked like.</Text>
+          </View>
+        </TouchableOpacity>
       ) : null}
 
       <View style={styles.cardContent}>
 
         <View style={styles.sessionSummary}>
-          <TouchableOpacity 
-            style={styles.summaryRow}
-            onPress={() => openMaps(item.pub_name)}
-            activeOpacity={0.7}
-            accessibilityRole="link"
-            accessibilityLabel={`Open ${item.pub_name} in Maps`}
-          >
-            <View style={styles.summaryIcon}>
-              <MapPin color={colors.primary} size={15} />
-            </View>
-            <Text style={styles.summaryLocationText} numberOfLines={1}>{item.pub_name}</Text>
-          </TouchableOpacity>
           <View style={styles.summaryRow}>
             <Image source={beervaLogo} style={styles.inlineLogoSmall} />
             <View style={styles.summaryDrinkContent}>
@@ -563,57 +593,41 @@ export const FeedSessionCard = React.memo(({
 
         {statsExpanded ? (
           <View style={styles.statsPanel}>
-            <View style={styles.detailGrid}>
-              <View style={styles.detailPill}>
-                <Text style={styles.detailLabel}>Drinks</Text>
-                <Text style={styles.detailValue}>{beerCount}</Text>
-              </View>
-              <View style={styles.detailPill}>
-                <Text style={styles.detailLabel}>True Pints</Text>
-                <Text style={styles.detailValue}>{formatStatNumber(truePints)}</Text>
-              </View>
-              <View style={styles.detailPill}>
-                <Text style={styles.detailLabel}>Units</Text>
-                <Text style={styles.detailValue}>{formatStatNumber(units)}</Text>
-              </View>
+            <Receipt>
+              {beerBreakdownRows.length > 0 && (item.session_beers.length > 1 || hasIgnoredDrinks) ? (
+                <>
+                  {beerBreakdownRows.map((row) => (
+                    <ReceiptLine key={row.key} text={row.line}>
+                      <IgnoredDrinkBadge excludedFromStats={row.excludedFromStats} />
+                    </ReceiptLine>
+                  ))}
+                  <ReceiptRule />
+                </>
+              ) : null}
+              <ReceiptRow label="Drinks" value={beerCount} />
+              <ReceiptRow label="True pints" value={formatStatNumber(truePints)} />
+              <ReceiptRow label="Units" value={formatStatNumber(units)} />
               {averageAbv !== null ? (
-                <View style={styles.detailPill}>
-                  <Text style={styles.detailLabel}>Avg ABV</Text>
-                  <Text style={styles.detailValue}>{formatStatNumber(averageAbv)}%</Text>
-                </View>
+                <ReceiptRow label="Avg ABV" value={`${formatStatNumber(averageAbv)}%`} />
               ) : null}
               {visibleChugStat ? (
-                <View style={styles.detailPill}>
-                  <Text style={styles.detailLabel}>
-                    {visibleChugStat.kind === 'timed' ? 'Fastest chug' : 'Chug verification'}
-                  </Text>
-                  {visibleChugStat.kind === 'timed' ? (
-                    <>
-                      <Text style={styles.detailValue}>{formatChugDuration(visibleChugStat.attempt.durationMs)}</Text>
-                      <Text style={styles.detailHint} numberOfLines={2}>{getChugStatSubtitle(visibleChugStat.attempt)}</Text>
-                    </>
-                  ) : (
-                    <Text style={styles.detailStateValue}>
-                      {visibleChugStat.kind === 'pending_manual'
-                        ? 'Pending manual timing'
-                        : 'Chugging verification expired'}
-                    </Text>
-                  )}
-                </View>
+                visibleChugStat.kind === 'timed' ? (
+                  <ReceiptRow
+                    label="Fastest chug"
+                    value={formatChugDuration(visibleChugStat.attempt.durationMs)}
+                    hint={getChugStatSubtitle(visibleChugStat.attempt)}
+                  />
+                ) : (
+                  <ReceiptRow
+                    label="Chug verification"
+                    variant="text"
+                    value={visibleChugStat.kind === 'pending_manual'
+                      ? 'Pending manual timing'
+                      : 'Chugging verification expired'}
+                  />
+                )
               ) : null}
-            </View>
-            {beerBreakdownRows.length > 0 && (item.session_beers.length > 1 || hasIgnoredDrinks) ? (
-              <View style={styles.beerBreakdown}>
-                {beerBreakdownRows.map((row) => (
-                  <View key={row.key} style={styles.beerBreakdownRow}>
-                    <Text style={styles.beerBreakdownText}>
-                      {row.line}
-                    </Text>
-                    <IgnoredDrinkBadge excludedFromStats={row.excludedFromStats} />
-                  </View>
-                ))}
-              </View>
-            ) : null}
+            </Receipt>
             {drinkingBuddyNames ? (
               <Text style={styles.buddyStatsText}>
                 Drinking buddies: {drinkingBuddyNames}
@@ -795,6 +809,10 @@ export const FeedScreen = ({ route }: any) => {
   const [livePhotoPreviewPhotos, setLivePhotoPreviewPhotos] = useState<SessionPhoto[]>([]);
   const [livePhotoPreviewLoading, setLivePhotoPreviewLoading] = useState(false);
   const [livePhotoPreviewError, setLivePhotoPreviewError] = useState<string | null>(null);
+  const { card: homeCard, dismiss: dismissHomeCard } = useHomeContextCard({
+    userId: currentUserId,
+    hasActiveChallenge: Boolean(activeChallengeSummary),
+  });
   const sessionsRef = useRef<FeedItem[]>([]);
   const loadedSessionCountRef = useRef(0);
   const loadedCrawlCountRef = useRef(0);
@@ -1488,40 +1506,78 @@ export const FeedScreen = ({ route }: any) => {
     });
   }, [currentUserId]);
 
-  const renderChallengePreviewStrip = useCallback(() => {
+  // One card at a time above the feed: your week, a streak at risk, or the
+  // challenge you're in (see pickHomeContextCard for the order).
+  const renderHomeContextCard = useCallback(() => {
+    if (!homeCard) return null;
+
+    if (homeCard.kind === 'recap') {
+      return (
+        <HomeContextCard
+          kind="recap"
+          title="Your week is ready"
+          body="Nights out, units, and which mates were out with you."
+          accessibilityLabel="See your week"
+          onPress={() => {
+            dismissHomeCard(homeCard.key);
+            navigation.navigate('WeeklyRecap', { weekStart: homeCard.weekStart });
+          }}
+          onDismiss={() => dismissHomeCard(homeCard.key)}
+        />
+      );
+    }
+
+    if (homeCard.kind === 'streak') {
+      const copy = getStreakNudgeCopy(homeCard.weeks, homeCard.weekday);
+      return (
+        <HomeContextCard
+          kind="streak"
+          title={copy.title}
+          body={copy.body}
+          accessibilityLabel={`${copy.title}. Log a night`}
+          onPress={() => navigation.navigate('Record')}
+          onDismiss={() => dismissHomeCard(homeCard.key)}
+        />
+      );
+    }
+
     if (!activeChallengeSummary) return null;
 
     return (
-      <TouchableOpacity
-        style={styles.challengePreviewStrip}
-        onPress={() => navigation.navigate('ChallengeDetail', { challengeSlug: activeChallengeSummary.slug })}
-        activeOpacity={0.78}
-        accessibilityRole="button"
+      <HomeContextCard
+        kind="challenge"
+        title={activeChallengeSummary.title}
+        body={formatChallengeCardLine(
+          activeChallengeSummary.currentUserRank,
+          formatChallengeProgress(activeChallengeSummary.currentUserProgress, activeChallengeSummary.targetValue, activeChallengeSummary.challengeType, activeChallengeSummary.metricType)
+        )}
         accessibilityLabel={`${activeChallengeSummary.title} challenge progress`}
-      >
-        <Trophy color={colors.primary} size={15} />
-        <Text style={styles.challengePreviewText} numberOfLines={1}>
-          {activeChallengeSummary.title} - {formatChallengeRank(activeChallengeSummary.currentUserRank)} - {formatChallengeProgress(activeChallengeSummary.currentUserProgress, activeChallengeSummary.targetValue, activeChallengeSummary.challengeType, activeChallengeSummary.metricType)}
-        </Text>
-      </TouchableOpacity>
+        onPress={() => navigation.navigate('ChallengeDetail', { challengeSlug: activeChallengeSummary.slug })}
+      />
     );
-  }, [activeChallengeSummary, navigation]);
+  }, [activeChallengeSummary, dismissHomeCard, homeCard, navigation]);
 
   const renderFeedHeader = useCallback(() => {
     const pullIndicator = Platform.OS === 'web' && (pullDistance || refreshing)
       ? <PullIndicator pullDistance={pullDistance} refreshing={refreshing} />
       : null;
-    const challengePreview = renderChallengePreviewStrip();
+    const contextCard = renderHomeContextCard();
+    const hasLiveMates = liveMateSessions.length > 0;
 
-    if (!pullIndicator && !challengePreview) return null;
+    if (!pullIndicator && !contextCard && !hasLiveMates) return null;
 
     return (
       <View style={styles.feedHeaderExtras}>
         {pullIndicator}
-        {challengePreview}
+        <OutNowStrip
+          sessions={liveMateSessions}
+          onPreviewSession={openLiveSessionPreview}
+          onSeeAll={() => setLiveMateSheetVisible(true)}
+        />
+        {contextCard}
       </View>
     );
-  }, [pullDistance, refreshing, renderChallengePreviewStrip]);
+  }, [liveMateSessions, openLiveSessionPreview, pullDistance, refreshing, renderHomeContextCard]);
 
   const renderEmptyFeed = useCallback(() => (
     <View style={styles.emptyState}>
@@ -1734,12 +1790,6 @@ export const FeedScreen = ({ route }: any) => {
           </TouchableOpacity>
         </View>
         <View style={styles.headerActions}>
-          {liveMateSessions.length > 0 ? (
-            <LiveMateButton
-              count={liveMateSessions.length}
-              onPress={() => setLiveMateSheetVisible(true)}
-            />
-          ) : null}
           <TouchableOpacity
             style={styles.bellButton}
             onPress={() => navigation.navigate('Notifications')}
@@ -2126,8 +2176,8 @@ const styles = StyleSheet.create({
     flexGrow: 1,
   },
   feedHeaderExtras: {
-    gap: 6,
-    marginBottom: 6,
+    gap: 10,
+    marginBottom: 12,
   },
   pullIndicator: {
     alignItems: 'center',
@@ -2144,24 +2194,6 @@ const styles = StyleSheet.create({
     width: 36,
     height: 34,
     resizeMode: 'contain',
-  },
-  challengePreviewStrip: {
-    minHeight: 34,
-    borderRadius: radius.pill,
-    borderWidth: 1,
-    borderColor: colors.borderSoft,
-    backgroundColor: colors.surface,
-    paddingHorizontal: 11,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 7,
-  },
-  challengePreviewText: {
-    ...typography.caption,
-    color: colors.text,
-    flex: 1,
-    minWidth: 0,
-    fontWeight: '800',
   },
   footerLoader: {
     paddingVertical: 16,
@@ -2182,24 +2214,41 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingTop: 14,
     paddingBottom: 10,
-    alignItems: 'center',
+    alignItems: 'flex-start',
+    gap: 10,
   },
-  profileLink: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    minWidth: 0,
+  avatarLink: {
+    paddingTop: 2,
   },
   avatar: {
     width: 38,
     height: 38,
     borderRadius: 19,
-    marginRight: 10,
     borderWidth: 1,
     borderColor: feedCardColors.border,
   },
-  userInfo: {
+  headerText: {
     flex: 1,
+    minWidth: 0,
+  },
+  placeLink: {
+    alignSelf: 'flex-start',
+    maxWidth: '100%',
+  },
+  placeTitle: {
+    fontFamily: fontFamily.display,
+    fontWeight: '400',
+    fontSize: 26,
+    lineHeight: 28,
+    color: colors.text,
+  },
+  bylineRow: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    alignSelf: 'flex-start',
+    maxWidth: '100%',
+    gap: 8,
+    marginTop: 3,
   },
   ownerActions: {
     flexDirection: 'row',
@@ -2224,12 +2273,14 @@ const styles = StyleSheet.create({
     backgroundColor: colors.dangerSoft,
   },
   userName: {
-    ...typography.h3,
-    fontSize: 15,
+    ...typography.caption,
+    fontFamily: fontFamily.bodySemiBold,
+    color: colors.text,
+    flexShrink: 1,
   },
   timeText: {
     ...typography.caption,
-    marginTop: 2,
+    fontSize: 13,
   },
   nightsInARowText: {
     ...typography.caption,
@@ -2335,24 +2386,45 @@ const styles = StyleSheet.create({
     minWidth: 0,
     gap: 8,
   },
-  summaryIcon: {
-    width: 20,
-    height: 20,
-    borderRadius: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: feedCardColors.metadataIconBackground,
-  },
   sessionSummary: {
     gap: 2,
     paddingVertical: 0,
   },
-  summaryLocationText: {
-    ...typography.body,
-    color: colors.text,
+  addPhotoNudge: {
+    marginHorizontal: 14,
+    marginBottom: 4,
+    paddingVertical: 12,
+    paddingHorizontal: 12,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: colors.primaryBorder,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  addPhotoIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: feedCardColors.metadataIconBackground,
+  },
+  addPhotoCopy: {
     flex: 1,
     minWidth: 0,
-    fontWeight: '800',
+  },
+  addPhotoTitle: {
+    ...typography.body,
+    fontFamily: fontFamily.bodySemiBold,
+    color: colors.primary,
+    lineHeight: 21,
+  },
+  addPhotoHint: {
+    ...typography.caption,
+    fontSize: 13,
+    lineHeight: 18,
   },
   summaryDrinkText: {
     ...typography.body,
@@ -2366,21 +2438,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 2,
   },
-  beerBreakdown: {
-    paddingTop: 2,
-    paddingLeft: 28,
-    gap: 5,
-  },
-  beerBreakdownRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  beerBreakdownText: {
-    ...typography.caption,
-    color: colors.textMuted,
-    flexShrink: 1,
-  },
   buddyStatsText: {
     ...typography.caption,
     color: colors.text,
@@ -2390,11 +2447,6 @@ const styles = StyleSheet.create({
   editedText: {
     ...typography.caption,
     color: colors.textMuted,
-  },
-  detailGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 6,
   },
   statsToggle: {
     minHeight: 24,
@@ -2412,47 +2464,9 @@ const styles = StyleSheet.create({
     fontWeight: '900',
   },
   statsPanel: {
-    gap: 8,
+    gap: 10,
     paddingTop: 4,
-  },
-  detailPill: {
-    flex: 1,
-    flexBasis: 68,
-    minHeight: 46,
-    minWidth: 0,
-    borderRadius: radius.md,
-    backgroundColor: feedCardColors.statBackground,
-    borderWidth: 1,
-    borderColor: feedCardColors.metadataDivider,
-    paddingHorizontal: 8,
-    paddingVertical: 7,
-    justifyContent: 'center',
-  },
-  detailLabel: {
-    ...typography.caption,
-    color: colors.textMuted,
-    fontSize: 9,
-    letterSpacing: 0,
-    fontWeight: '800',
-  },
-  detailValue: {
-    color: colors.text,
-    fontSize: 15,
-    fontWeight: '900',
-    marginTop: 2,
-    fontVariant: ['tabular-nums'],
-  },
-  detailHint: {
-    ...typography.tiny,
-    color: colors.textMuted,
-    marginTop: 2,
-    lineHeight: 13,
-  },
-  detailStateValue: {
-    ...typography.caption,
-    color: colors.text,
-    fontWeight: '800',
-    lineHeight: 18,
+    paddingBottom: 4,
   },
   hangoverBadge: {
     alignSelf: 'flex-end',

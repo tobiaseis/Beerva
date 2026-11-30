@@ -21,8 +21,10 @@ assert.match(
 
 assert.match(
   feedScreenSource,
-  /<View style=\{styles\.logoContainer\}>[\s\S]*<View style=\{styles\.headerActions\}>[\s\S]*<LiveMateButton[\s\S]*<TouchableOpacity\s+style=\{styles\.bellButton\}/,
-  'feed header should place the live button between the Beerva logo area and notification bell'
+  /<View style=\{styles\.logoContainer\}>[\s\S]*<View style=\{styles\.headerActions\}>[\s\S]*<TouchableOpacity\s+style=\{styles\.bellButton\}/,
+  'feed header should keep the Beerva logo on the left and the notification bell on the right'
 );
+// Redesign phase 3: live mates moved from a header button to the Out now strip.
+assert.doesNotMatch(feedScreenSource, /<LiveMateButton/, 'live mates live in the Out now strip, not the header');
 
 console.log('feed header spacing checks passed');

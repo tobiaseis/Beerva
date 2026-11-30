@@ -84,16 +84,12 @@ const assertModernFeedCard = (source, label) => {
     `${label} metadata rows should be visually compact`
   );
 
-  const summaryIconBlock = extractStyleBlock(source, 'summaryIcon');
+  // Redesign phase 3: the place moved from an icon row to the card title.
+  const placeTitleBlock = extractStyleBlock(source, 'placeTitle');
   assert.match(
-    summaryIconBlock,
-    /backgroundColor:\s*feedCardColors\.metadataIconBackground/,
-    `${label} metadata icon should be a small brand anchor`
-  );
-  assert.match(
-    summaryIconBlock,
-    /width:\s*20/,
-    `${label} metadata icon should be smaller than the old chip`
+    placeTitleBlock,
+    /fontFamily:\s*fontFamily\.display/,
+    `${label} place should lead the card in the display face`
   );
 
   const engagementBlock = extractStyleBlock(source, 'engagementPanel');

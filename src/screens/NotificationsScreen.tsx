@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, FlatList, Image, Platform, RefreshControl, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { ArrowLeft, Beer, CalendarCheck, Check, Coffee, MapPin, Megaphone, MessageCircle, PartyPopper, Timer, UserPlus, XCircle } from 'lucide-react-native';
@@ -14,6 +14,7 @@ import {
 import { useNotifications } from '../lib/notificationsContext';
 import { buildFridayNudgeCopy, buildWeeklyRecapCopy } from '../../supabase/functions/_shared/engagementCopy';
 import { getNotificationPostTarget, PostTarget } from '../lib/postTargets';
+import { groupNotificationRows, NotificationGroupRow } from '../lib/notificationGroups';
 import { declineSessionBuddy } from '../lib/sessionBuddies';
 import { supabase } from '../lib/supabase';
 import { colors } from '../theme/colors';
@@ -89,10 +90,11 @@ const getTimeAgo = (dateString: string) => {
   const diffMs = now.getTime() - date.getTime();
   const diffMins = Math.max(0, Math.round(diffMs / 60000));
   if (diffMins < 1) return 'Just now';
-  if (diffMins < 60) return `${diffMins} mins ago`;
+  if (diffMins < 60) return `${diffMins} ${diffMins === 1 ? 'min' : 'mins'} ago`;
   const diffHours = Math.round(diffMins / 60);
-  if (diffHours < 24) return `${diffHours} hours ago`;
-  return `${Math.round(diffHours / 24)} days ago`;
+  if (diffHours < 24) return `${diffHours} ${diffHours === 1 ? 'hour' : 'hours'} ago`;
+  const diffDays = Math.round(diffHours / 24);
+  return `${diffDays} ${diffDays === 1 ? 'day' : 'days'} ago`;
 };
 
 const getInviteStatusText = (status: InviteStatus) => {
@@ -618,6 +620,20 @@ export const NotificationsScreen = ({ navigation }: any) => {
     );
   }, [currentUserId, declineBuddy, decliningBuddyIds, openAdminSubmissions, openChugVerification, openHangoverRating, openOfficialChallenge, openPost, openProfile, openRecap, openRecord, respondToInvite, respondingInviteIds]);
 
+  // Today, This week and Earlier, as header rows between the notifications.
+  const listRows = useMemo(() => groupNotificationRows(notifications, new Date()), [notifications]);
+
+  const renderListRow = useCallback(({ item: row, index }: { item: NotificationGroupRow<NotificationRow>; index: number }) => {
+    if (row.kind === 'header') {
+      return (
+        <Text style={[styles.groupHeader, index === 0 ? styles.groupHeaderFirst : null]} accessibilityRole="header">
+          {row.title}
+        </Text>
+      );
+    }
+    return renderItem({ item: row.notification });
+  }, [renderItem]);
+
   return (
     <View style={styles.container}>
       <View style={[styles.topBar, { paddingTop: screenTopBarPaddingTop }]}>
@@ -634,16 +650,16 @@ export const NotificationsScreen = ({ navigation }: any) => {
         </View>
       ) : (
         <FlatList
-          data={notifications}
-          keyExtractor={(item) => item.id}
-          renderItem={renderItem}
+          data={listRows}
+          keyExtractor={(row) => row.key}
+          renderItem={renderListRow}
           extraData={{ respondingInviteIds, decliningBuddyIds }}
           initialNumToRender={12}
           maxToRenderPerBatch={12}
           windowSize={7}
           removeClippedSubviews={Platform.OS !== 'web'}
           contentInsetAdjustmentBehavior="automatic"
-          contentContainerStyle={[styles.listContent, notifications.length === 0 ? styles.emptyContent : null]}
+          contentContainerStyle={[styles.listContent, listRows.length === 0 ? styles.emptyContent : null]}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />}
           ListEmptyComponent={
             <View style={styles.emptyState}>
@@ -701,6 +717,16 @@ const styles = StyleSheet.create({
   },
   emptyContent: {
     flexGrow: 1,
+  },
+  groupHeader: {
+    ...typography.h2,
+    fontSize: 22,
+    lineHeight: 26,
+    marginTop: 10,
+    marginBottom: -4,
+  },
+  groupHeaderFirst: {
+    marginTop: 0,
   },
   card: {
     flexDirection: 'row',

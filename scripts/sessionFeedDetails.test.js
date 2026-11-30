@@ -167,7 +167,7 @@ assert.match(feedApiSource, /fetchSessionBuddySummaries/, 'feed should still fet
 assert.match(feedApiSource, /get_session_chug_attempt_summaries/, 'feed should still fetch chug summaries');
 assert.match(feedScreenSource, /getSessionUnits/, 'feed should calculate session units for the More stats card');
 assert.match(feedApiSource, /detail\?\.units/, 'feed should hydrate session units from the feed details RPC');
-assert.match(feedScreenSource, />Units<\/Text>/, 'feed More stats should render a Units pill');
+assert.match(feedScreenSource, /<ReceiptRow label="Units" value=\{formatStatNumber\(units\)\} \/>/, 'feed More stats receipt should render a Units row');
 assert.match(feedScreenSource, /IgnoredDrinkBadge/, 'feed should render ignored drinks with the detective badge component');
 assert.doesNotMatch(feedScreenSource, /visibleDrinkRows|summaryDrinkLine|summaryFlaggedDrinkText/, 'feed should not show ignored-drink badges in the collapsed session summary');
 assert.match(feedScreenSource, /beerBreakdownRows\.map[\s\S]*IgnoredDrinkBadge/, 'feed should place ignored-drink badges in the expanded More stats breakdown');

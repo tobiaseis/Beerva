@@ -8,7 +8,7 @@
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
-const { ME, profiles, rpc, tables } = require('./fixtures');
+const { ME, profiles, feedSessions, challenge, rpc, tables } = require('./fixtures');
 
 let chromium;
 try {
@@ -24,10 +24,12 @@ const REF = 'yzrfihijpusvjypypnip';
 const nowSec = Math.floor(Date.now() / 1000);
 const b64 = (value) => Buffer.from(JSON.stringify(value)).toString('base64url');
 const user = { id: ME, aud: 'authenticated', role: 'authenticated', email: 'qa@example.com', user_metadata: { username: 'tobi' }, app_metadata: {}, created_at: '2026-01-01T00:00:00Z' };
-const authSession = { access_token: `${b64({ alg: 'HS256' })}.${b64({ sub: ME, exp: nowSec + 86400 })}.sig`, refresh_token: 'qa', token_type: 'bearer', expires_in: 86400, expires_at: nowSec + 86400, user };
+// Valid for 60 days, so flows that move the clock forward stay signed in.
+const TOKEN_TTL = 60 * 86400;
+const authSession = { access_token: `${b64({ alg: 'HS256' })}.${b64({ sub: ME, exp: nowSec + TOKEN_TTL })}.sig`, refresh_token: 'qa', token_type: 'bearer', expires_in: TOKEN_TTL, expires_at: nowSec + TOKEN_TTL, user };
 const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
 
-const openContext = async (browser, { activeSessionStartedAt = null, isAdmin = false } = {}) => {
+const openContext = async (browser, { activeSessionStartedAt = null, isAdmin = false, fixedTime = null } = {}) => {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
   await context.addInitScript(([key, value, userId]) => {
     window.localStorage.setItem(key, value);
@@ -60,6 +62,10 @@ const openContext = async (browser, { activeSessionStartedAt = null, isAdmin = f
     return reply(tables[table] ? tables[table](url.searchParams) : []);
   });
   const page = await context.newPage();
+  // Home's context card depends on the day and hour, so move the clock when a
+  // flow needs a particular one. It keeps ticking from there: a frozen clock
+  // stalls the splash animation.
+  if (fixedTime) await page.clock.setSystemTime(new Date(fixedTime));
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
   return { context, page, errors };
@@ -179,6 +185,91 @@ const visible = async (page, text) => {
       await page.getByRole('tab', { name: /Live night, 1 hour 24 minutes/ }).waitFor({ timeout: 15000 });
       assert.ok(await visible(page, '1:24'), 'the live timer label is visible');
       ok('the Log tab shows a live 1:24 timer during a night out');
+      await context.close();
+    }
+
+    // 7. Home: Out now strip opens a mate's live photos, and See all opens the list.
+    {
+      const { context, page, errors } = await openContext(browser);
+      await page.goto(`${base}/`);
+      await page.getByText('Out now', { exact: true }).waitFor({ timeout: 20000 });
+      assert.equal(await page.getByLabel(/^Open live mates/).count(), 1, 'the header button is gone; only See all opens the list');
+      await page.getByLabel('mads is out at Kroen. See their live photos').click();
+      await page.getByText('Live preview', { exact: true }).waitFor({ timeout: 15000 });
+      ok('tapping a face in Out now opens that mate\'s live photos');
+      await page.keyboard.press('Escape');
+      await page.goto(`${base}/`);
+      await page.getByText('See all', { exact: true }).click();
+      await page.getByText('Live mates', { exact: true }).waitFor({ timeout: 15000 });
+      ok('See all opens the full live mates list');
+      assert.deepEqual(errors, []);
+      await context.close();
+    }
+
+    // 8. Home: one context card at a time, chosen by the clock.
+    {
+      // Monday morning: last week's recap. Opening it hides it, and the challenge takes its place.
+      const monday = await openContext(browser, { fixedTime: '2026-11-30T09:00:00Z' });
+      await monday.page.goto(`${base}/`);
+      await monday.page.getByText('Your week is ready', { exact: true }).waitFor({ timeout: 20000 });
+      assert.equal(await monday.page.getByText(challenge.title, { exact: true }).count(), 0, 'only one card shows');
+      await monday.page.getByLabel('See your week', { exact: true }).click();
+      await monday.page.waitForURL(/\/recap\/2026-11-23/, { timeout: 15000 });
+      await monday.page.goBack();
+      await monday.page.getByText(challenge.title, { exact: true }).waitFor({ timeout: 15000 });
+      assert.equal(await monday.page.getByText('Your week is ready', { exact: true }).count(), 0, 'an opened recap steps aside');
+      await monday.page.reload();
+      await monday.page.getByText(challenge.title, { exact: true }).waitFor({ timeout: 20000 });
+      assert.equal(await monday.page.getByText('Your week is ready', { exact: true }).count(), 0, 'the opened recap stays hidden after a reload');
+      ok('Monday shows last week\'s recap; once opened, the challenge card takes over, even after a reload');
+      await monday.context.close();
+
+      // Thursday evening, not out yet this week: streak at risk, which opens Log.
+      const thursday = await openContext(browser, { fixedTime: '2026-12-03T19:00:00Z' });
+      await thursday.page.goto(`${base}/`);
+      await thursday.page.getByText('Keep your 5-week streak', { exact: true }).waitFor({ timeout: 20000 });
+      await thursday.page.getByText('Keep your 5-week streak', { exact: true }).click();
+      await thursday.page.waitForURL(/\/log$/, { timeout: 15000 });
+      ok('Thursday warns about the weekly streak and the card opens Log');
+      await thursday.context.close();
+
+      // Wednesday: the challenge, with rank and units in words.
+      const wednesday = await openContext(browser, { fixedTime: '2026-12-02T12:00:00Z' });
+      await wednesday.page.goto(`${base}/`);
+      await wednesday.page.getByText('You\'re #2 with 33.8 units', { exact: true }).waitFor({ timeout: 20000 });
+      await wednesday.page.getByLabel(`${challenge.title} challenge progress`).click();
+      await wednesday.page.waitForURL(new RegExp(`/challenges/${challenge.slug}`), { timeout: 15000 });
+      ok('midweek shows the challenge card, which opens the challenge');
+      await wednesday.context.close();
+    }
+
+    // 9. Posts lead with the place; own fresh posts without photos get a nudge.
+    {
+      const { context, page, errors } = await openContext(browser);
+      await page.goto(`${base}/`);
+      await page.getByLabel('Open Kroen in Maps').first().waitFor({ timeout: 20000 });
+      await page.getByText('Kroen to Ølbaren', { exact: true }).waitFor({ timeout: 15000 });
+      await page.getByLabel('Show more session stats').first().click();
+      await page.getByText('Units', { exact: true }).first().waitFor({ timeout: 15000 });
+      await page.getByText('True pints', { exact: true }).first().waitFor({ timeout: 15000 });
+      ok('session and crawl cards lead with the place, and More stats opens the receipt');
+      await page.getByLabel('Add a photo to this post').click();
+      await page.waitForURL(new RegExp(`/sessions/${feedSessions[1].id}/edit`), { timeout: 15000 });
+      ok('Add a photo opens the editor for your own post');
+      assert.deepEqual(errors, []);
+      await context.close();
+    }
+
+    // 10. Notifications are grouped by day, with actions kept.
+    {
+      const { context, page, errors } = await openContext(browser);
+      await page.goto(`${base}/notifications`);
+      for (const title of ['Today', 'This week', 'Earlier']) {
+        await page.getByRole('heading', { name: title, exact: true }).waitFor({ timeout: 15000 });
+      }
+      assert.ok(await visible(page, 'See your week'), 'the recap action is still inline');
+      ok('notifications are grouped as Today, This week and Earlier');
+      assert.deepEqual(errors, []);
       await context.close();
     }
   } finally {

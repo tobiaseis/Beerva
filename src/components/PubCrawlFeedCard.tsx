@@ -1,15 +1,17 @@
 import React, { useState } from 'react';
 import { Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { Beer, ChevronDown, ChevronUp, MapPin, MessageCircle } from 'lucide-react-native';
+import { Beer, ChevronDown, ChevronUp, MessageCircle, Route } from 'lucide-react-native';
 
 import { PubCrawl, PubCrawlStop, calculatePubCrawlSummary } from '../lib/pubCrawls';
 import { getBeerLine } from '../lib/sessionBeers';
 import { colors } from '../theme/colors';
 import { feedCardColors, feedCardMetrics, getCompactFeedActionCount } from '../theme/feedCard';
 import { radius, shadows } from '../theme/layout';
-import { typography } from '../theme/typography';
+import { fontFamily, typography } from '../theme/typography';
 import { CachedImage } from './CachedImage';
 import { IgnoredDrinkBadge } from './IgnoredDrinkBadge';
+import { Receipt, ReceiptHeading, ReceiptLine, ReceiptRow, ReceiptRule } from './Receipt';
+import { formatCrawlTally, getCrawlPlaceTitle, getCrawlVia } from '../lib/postPlace';
 import { MentionText } from './MentionText';
 import { PubCrawlMediaCarousel } from './PubCrawlMediaCarousel';
 import { Surface } from './Surface';
@@ -111,16 +113,20 @@ export const PubCrawlFeedCard = ({
   const cheerSummary = cheerNames
     ? `Cheers from ${cheerNames}${crawl.cheersCount > 3 ? ` +${crawl.cheersCount - 3}` : ''}`
     : `Cheers from ${cheerPeople}`;
-  const routeText = summary.routeLabel || 'Pub Crawl';
-  const drinkSummary = `${summary.barCount} ${summary.barCount === 1 ? 'bar' : 'bars'} - ${summary.drinkCount} ${summary.drinkCount === 1 ? 'drink' : 'drinks'} - ${formatStatNumber(summary.truePints)} true pints`;
+  const stopNames = crawl.stops.map((stop) => stop.pubName);
+  const placeTitle = getCrawlPlaceTitle(stopNames);
+  const placeVia = getCrawlVia(stopNames);
+  const drinkSummary = formatCrawlTally(summary);
 
   return (
     <Surface padded={false} style={styles.card}>
       <View style={styles.cardHeader}>
         <TouchableOpacity
-          style={styles.profileLink}
+          style={styles.avatarLink}
           onPress={() => onOpenProfile(crawl.userId)}
           activeOpacity={0.75}
+          accessibilityRole="button"
+          accessibilityLabel={`Open ${username}'s profile`}
         >
           <StreakAvatar
             uri={crawl.avatarUrl}
@@ -132,13 +138,24 @@ export const PubCrawlFeedCard = ({
             streak={crawl.authorCurrentStreak || 0}
             weeklyStreak={crawl.authorWeeklyStreak || 0}
           />
-          <View style={styles.userInfo}>
-            <Text style={styles.userName} numberOfLines={1}>{username}</Text>
-            <Text style={styles.timeText}>{getTimeAgo(crawl.publishedAt || crawl.createdAt)}</Text>
-          </View>
         </TouchableOpacity>
+        <View style={styles.headerText}>
+          <Text style={styles.placeTitle} numberOfLines={2}>{placeTitle}</Text>
+          {placeVia ? <Text style={styles.placeVia} numberOfLines={1}>{placeVia}</Text> : null}
+          <TouchableOpacity
+            style={styles.bylineRow}
+            onPress={() => onOpenProfile(crawl.userId)}
+            activeOpacity={0.75}
+            accessibilityRole="button"
+            accessibilityLabel={`${username}, ${getTimeAgo(crawl.publishedAt || crawl.createdAt)}`}
+          >
+            <Text style={styles.userName} numberOfLines={1}>{username}</Text>
+            <Text style={styles.timeText} numberOfLines={1}>{getTimeAgo(crawl.publishedAt || crawl.createdAt)}</Text>
+          </TouchableOpacity>
+        </View>
         <View style={styles.crawlBadge}>
-          <Text style={styles.crawlBadgeText}>Pub Crawl</Text>
+          <Route color={colors.primary} size={12} />
+          <Text style={styles.crawlBadgeText}>Pub crawl</Text>
         </View>
       </View>
 
@@ -148,12 +165,6 @@ export const PubCrawlFeedCard = ({
 
       <View style={styles.cardContent}>
         <View style={styles.sessionSummary}>
-          <View style={styles.summaryRow}>
-            <View style={styles.summaryIcon}>
-              <MapPin color={colors.primary} size={15} />
-            </View>
-            <Text style={styles.summaryLocationText} numberOfLines={2}>{routeText}</Text>
-          </View>
           <View style={styles.summaryRow}>
             <Image source={beervaLogo} style={styles.inlineLogoSmall} />
             <Text style={styles.summaryDrinkText} numberOfLines={2}>{drinkSummary}</Text>
@@ -178,32 +189,7 @@ export const PubCrawlFeedCard = ({
 
         {statsExpanded ? (
           <View style={styles.statsPanel}>
-            <View style={styles.detailGrid}>
-              <View style={styles.detailPill}>
-                <Text style={styles.detailLabel}>Bars</Text>
-                <Text style={styles.detailValue}>{summary.barCount}</Text>
-              </View>
-              <View style={styles.detailPill}>
-                <Text style={styles.detailLabel}>Drinks</Text>
-                <Text style={styles.detailValue}>{summary.drinkCount}</Text>
-              </View>
-              <View style={styles.detailPill}>
-                <Text style={styles.detailLabel}>True Pints</Text>
-                <Text style={styles.detailValue}>{formatStatNumber(summary.truePints)}</Text>
-              </View>
-              <View style={styles.detailPill}>
-                <Text style={styles.detailLabel}>Units</Text>
-                <Text style={styles.detailValue}>{formatStatNumber(summary.units)}</Text>
-              </View>
-              {summary.averageAbv !== null ? (
-                <View style={styles.detailPill}>
-                  <Text style={styles.detailLabel}>Avg ABV</Text>
-                  <Text style={styles.detailValue}>{formatStatNumber(summary.averageAbv)}%</Text>
-                </View>
-              ) : null}
-            </View>
-
-            <View style={styles.stopBreakdown}>
+            <Receipt>
               {crawl.stops.map((stop) => {
                 const stopDrinkCount = getStopDrinkCount(stop);
                 const beerBreakdownRows = stop.beers.map((beer, index) => ({
@@ -218,42 +204,44 @@ export const PubCrawlFeedCard = ({
 
                 return (
                   <View key={stop.id} style={styles.stopSection}>
-                    <View style={styles.stopHeader}>
-                      <View style={styles.stopNumber}>
-                        <Text style={styles.stopNumberText}>{stop.stopOrder}</Text>
-                      </View>
-                      <Text style={styles.stopName} numberOfLines={1}>{stop.pubName}</Text>
-                      <Text style={styles.stopDrinksCount}>
-                        {stopDrinkCount} {stopDrinkCount === 1 ? 'drink' : 'drinks'}
-                      </Text>
-                    </View>
+                    <ReceiptHeading
+                      title={stop.pubName}
+                      trailing={`${stopDrinkCount} ${stopDrinkCount === 1 ? 'drink' : 'drinks'}`}
+                      badge={(
+                        <View style={styles.stopNumber}>
+                          <Text style={styles.stopNumberText}>{stop.stopOrder}</Text>
+                        </View>
+                      )}
+                    />
 
                     {stop.comment ? (
                       <MentionText
                         text={stop.comment}
                         mentions={stop.mentions || []}
                         style={styles.stopComment}
+                        mentionStyle={styles.stopCommentMention}
                         numberOfLines={2}
                         onMentionPress={onOpenProfile}
                       />
                     ) : null}
 
-                    {beerBreakdownRows.length > 0 ? (
-                      <View style={styles.beerBreakdown}>
-                        {beerBreakdownRows.map((beer) => (
-                          <View key={beer.key} style={styles.beerBreakdownRow}>
-                            <Text style={styles.beerBreakdownText} numberOfLines={1}>
-                              {beer.line}
-                            </Text>
-                            <IgnoredDrinkBadge excludedFromStats={beer.excludedFromStats} />
-                          </View>
-                        ))}
-                      </View>
-                    ) : null}
+                    {beerBreakdownRows.map((beer) => (
+                      <ReceiptLine key={beer.key} text={beer.line}>
+                        <IgnoredDrinkBadge excludedFromStats={beer.excludedFromStats} />
+                      </ReceiptLine>
+                    ))}
                   </View>
                 );
               })}
-            </View>
+              <ReceiptRule />
+              <ReceiptRow label="Bars" value={summary.barCount} />
+              <ReceiptRow label="Drinks" value={summary.drinkCount} />
+              <ReceiptRow label="True pints" value={formatStatNumber(summary.truePints)} />
+              <ReceiptRow label="Units" value={formatStatNumber(summary.units)} />
+              {summary.averageAbv !== null ? (
+                <ReceiptRow label="Avg ABV" value={`${formatStatNumber(summary.averageAbv)}%`} />
+              ) : null}
+            </Receipt>
           </View>
         ) : null}
 
@@ -385,38 +373,60 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingTop: 14,
     paddingBottom: 10,
-    alignItems: 'center',
+    alignItems: 'flex-start',
+    gap: 10,
   },
-  profileLink: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    minWidth: 0,
+  avatarLink: {
+    paddingTop: 2,
   },
   avatar: {
     width: 38,
     height: 38,
     borderRadius: 19,
-    marginRight: 10,
     borderWidth: 1,
     borderColor: feedCardColors.border,
   },
-  userInfo: {
+  headerText: {
     flex: 1,
     minWidth: 0,
   },
+  placeTitle: {
+    fontFamily: fontFamily.display,
+    fontWeight: '400',
+    fontSize: 26,
+    lineHeight: 28,
+    color: colors.text,
+  },
+  placeVia: {
+    ...typography.caption,
+    fontSize: 13,
+    lineHeight: 18,
+    marginTop: 1,
+  },
+  bylineRow: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    alignSelf: 'flex-start',
+    maxWidth: '100%',
+    gap: 8,
+    marginTop: 3,
+  },
   userName: {
-    ...typography.h3,
-    fontSize: 15,
+    ...typography.caption,
+    fontFamily: fontFamily.bodySemiBold,
+    color: colors.text,
+    flexShrink: 1,
   },
   timeText: {
     ...typography.caption,
-    marginTop: 2,
+    fontSize: 13,
   },
   crawlBadge: {
     minHeight: 24,
-    marginLeft: 10,
+    marginTop: 3,
     paddingHorizontal: 8,
+    flexDirection: 'row',
+    gap: 4,
     borderRadius: radius.pill,
     borderWidth: 1,
     borderColor: colors.primaryBorder,
@@ -470,22 +480,6 @@ const styles = StyleSheet.create({
     minWidth: 0,
     gap: 8,
   },
-  summaryIcon: {
-    width: 20,
-    height: 20,
-    borderRadius: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: feedCardColors.metadataIconBackground,
-  },
-  summaryLocationText: {
-    ...typography.body,
-    color: colors.text,
-    flex: 1,
-    minWidth: 0,
-    fontWeight: '800',
-    lineHeight: 22,
-  },
   summaryDrinkText: {
     ...typography.body,
     color: colors.text,
@@ -511,38 +505,7 @@ const styles = StyleSheet.create({
   statsPanel: {
     gap: 8,
     paddingTop: 4,
-  },
-  detailGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 6,
-  },
-  detailPill: {
-    flex: 1,
-    flexBasis: 68,
-    minHeight: 46,
-    minWidth: 0,
-    borderRadius: radius.md,
-    backgroundColor: feedCardColors.statBackground,
-    borderWidth: 1,
-    borderColor: feedCardColors.metadataDivider,
-    paddingHorizontal: 8,
-    paddingVertical: 7,
-    justifyContent: 'center',
-  },
-  detailLabel: {
-    ...typography.caption,
-    color: colors.textMuted,
-    fontSize: 9,
-    letterSpacing: 0,
-    fontWeight: '800',
-  },
-  detailValue: {
-    color: colors.text,
-    fontSize: 15,
-    fontWeight: '900',
-    marginTop: 2,
-    fontVariant: ['tabular-nums'],
+    paddingBottom: 4,
   },
   hangoverBadge: {
     alignSelf: 'flex-end',
@@ -569,69 +532,33 @@ const styles = StyleSheet.create({
     marginTop: 1,
     fontVariant: ['tabular-nums'],
   },
-  stopBreakdown: {
-    gap: 7,
-  },
   stopSection: {
-    borderRadius: radius.md,
-    backgroundColor: feedCardColors.statBackground,
-    borderWidth: 1,
-    borderColor: feedCardColors.metadataDivider,
-    paddingHorizontal: 9,
-    paddingVertical: 9,
-  },
-  stopHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
+    gap: 4,
   },
   stopNumber: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    backgroundColor: colors.primary,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: colors.paperInk,
     alignItems: 'center',
     justifyContent: 'center',
   },
   stopNumberText: {
-    ...typography.caption,
-    color: colors.background,
-    fontWeight: '900',
-  },
-  stopName: {
-    ...typography.body,
-    flex: 1,
-    minWidth: 0,
-    color: colors.text,
-    fontWeight: '800',
-  },
-  stopDrinksCount: {
-    ...typography.caption,
-    color: colors.textMuted,
-    fontWeight: '700',
+    color: colors.paper,
+    fontFamily: fontFamily.bodySemiBold,
+    fontSize: 12,
+    lineHeight: 16,
+    fontVariant: ['tabular-nums'],
   },
   stopComment: {
-    ...typography.caption,
-    color: colors.text,
-    marginTop: 8,
+    color: colors.paperMuted,
+    fontFamily: fontFamily.body,
+    fontSize: 13,
     lineHeight: 18,
   },
-  beerBreakdown: {
-    paddingTop: 7,
-    paddingLeft: 28,
-    gap: 5,
-  },
-  beerBreakdownRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    minWidth: 0,
-    gap: 6,
-  },
-  beerBreakdownText: {
-    ...typography.caption,
-    color: colors.textMuted,
-    flex: 1,
-    minWidth: 0,
+  stopCommentMention: {
+    color: colors.paperInk,
+    fontWeight: '700',
   },
   engagementPanel: {
     paddingHorizontal: 14,

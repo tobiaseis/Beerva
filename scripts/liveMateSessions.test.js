@@ -172,18 +172,20 @@ assert.match(liveMateHookSource, /table: 'live_mate_sessions'/, 'hook should sub
 assert.match(liveMateHookSource, /supabase\.removeChannel\(channel\)/, 'hook should clean up realtime channels');
 assert.match(liveMateHookSource, /setSessions\(\[\]\)/, 'hook should clear sessions when signed out or empty');
 
-const liveButtonPath = path.join(root, 'src/components/LiveMateButton.tsx');
-assert.ok(fs.existsSync(liveButtonPath), 'LiveMateButton component should exist');
-const liveButtonSource = fs.readFileSync(liveButtonPath, 'utf8');
+// Redesign phase 3: the pulsing header button became the "Out now" strip at
+// the top of Home. Same data, same sheet and preview, now with faces.
+const outNowPath = path.join(root, 'src/components/OutNowStrip.tsx');
+assert.ok(fs.existsSync(outNowPath), 'OutNowStrip component should exist');
+assert.ok(!fs.existsSync(path.join(root, 'src/components/LiveMateButton.tsx')), 'the old header button is replaced by the strip');
+const outNowSource = fs.readFileSync(outNowPath, 'utf8');
 
-assert.match(liveButtonSource, /export const LiveMateButton = \(\{ count, onPress \}: LiveMateButtonProps\)/, 'live button should expose count and press props');
-assert.match(liveButtonSource, /Animated\.loop/, 'live button should use looped animation');
-assert.match(liveButtonSource, /Easing\.inOut\(Easing\.sin\)/, 'live button pulse should use smooth easing');
-assert.match(liveButtonSource, /coreCircle/, 'live button should keep a stable core circle');
-assert.match(liveButtonSource, /pulseRing/, 'live button should render pulse rings');
-assert.match(liveButtonSource, /animationRef\.current\?\.stop\(\)/, 'live button should stop animation loops on cleanup');
-assert.match(liveButtonSource, /AccessibilityInfo\.isReduceMotionEnabled/, 'live button should respect reduced motion on initial render');
-assert.match(liveButtonSource, /accessibilityLabel=\{`Open live mates, \$\{count\} drinking now`\}/, 'live button should expose useful accessibility copy');
+assert.match(outNowSource, /export const OutNowStrip = \(\{ sessions, onPreviewSession, onSeeAll \}: OutNowStripProps\)/, 'strip should expose sessions, preview and see-all props');
+assert.match(outNowSource, /if \(sessions\.length === 0\) return null;/, 'strip should hide when nobody is out');
+assert.match(outNowSource, /Animated\.loop/, 'strip should keep a live pulse');
+assert.match(outNowSource, /loop\.stop\(\)/, 'strip should stop the pulse on cleanup');
+assert.match(outNowSource, /AccessibilityInfo\.isReduceMotionEnabled/, 'strip should respect reduced motion');
+assert.match(outNowSource, /accessibilityLabel=\{`Open live mates, \$\{formatLiveMateCount\(sessions\.length\)\}`\}/, 'See all should expose useful accessibility copy');
+assert.match(outNowSource, /getLiveMatePubName\(session\)/, 'strip should say where each mate is');
 
 const liveSheetPath = path.join(root, 'src/components/LiveMateSessionsSheet.tsx');
 assert.ok(fs.existsSync(liveSheetPath), 'LiveMateSessionsSheet component should exist');
@@ -202,14 +204,14 @@ assert.match(liveSheetSource, /CachedImage/, 'live sheet should render avatars t
 
 const feedScreenSource = fs.readFileSync(path.join(root, 'src/screens/FeedScreen.tsx'), 'utf8');
 
-assert.match(feedScreenSource, /import \{ LiveMateButton \} from '\.\.\/components\/LiveMateButton';/, 'Feed should import LiveMateButton');
+assert.match(feedScreenSource, /import \{ OutNowStrip \} from '\.\.\/components\/OutNowStrip';/, 'Feed should import OutNowStrip');
 assert.match(feedScreenSource, /import \{ LiveMateSessionsSheet \} from '\.\.\/components\/LiveMateSessionsSheet';/, 'Feed should import LiveMateSessionsSheet');
 assert.match(feedScreenSource, /import \{ useLiveMateSessions \} from '\.\.\/lib\/useLiveMateSessions';/, 'Feed should import live mate hook');
 assert.match(feedScreenSource, /const \{ sessions: liveMateSessions,[\s\S]*refresh: refreshLiveMateSessions \} = useLiveMateSessions\(\);/, 'Feed should read live mate hook state');
 assert.match(feedScreenSource, /useFocusEffect\(\s*useCallback\(\(\) => \{\s*refreshLiveMateSessions\(\);/, 'Feed should refresh live mates on focus');
 assert.match(feedScreenSource, /liveMateSessions\.length === 0[\s\S]*setLiveMateSheetVisible\(false\)/, 'Feed should close the sheet when the live list empties');
-assert.match(feedScreenSource, /<LiveMateButton\s+count=\{liveMateSessions\.length\}\s+onPress=\{\(\) => setLiveMateSheetVisible\(true\)\}/, 'Feed should render the button only when live mates exist');
+assert.match(feedScreenSource, /<OutNowStrip\s+sessions=\{liveMateSessions\}\s+onPreviewSession=\{openLiveSessionPreview\}\s+onSeeAll=\{\(\) => setLiveMateSheetVisible\(true\)\}/, 'Feed should render the Out now strip, which hides itself when nobody is out');
 assert.match(feedScreenSource, /<LiveMateSessionsSheet\s+visible=\{liveMateSheetVisible\}\s+sessions=\{liveMateSessions\}/, 'Feed should mount the top sheet');
-assert.match(feedScreenSource, /styles\.headerActions/, 'Feed header should group live button and bell actions');
+assert.match(feedScreenSource, /styles\.headerActions/, 'Feed header should keep its actions group for the bell');
 
 console.log('live mate feed wiring checks passed');

@@ -290,8 +290,7 @@ assert.match(feedCardSource, /onOpenCheers/, 'pub crawl posts should expose the 
 assert.match(feedCardSource, /styles\.engagementPanel/, 'pub crawl posts should show the normal engagement preview panel');
 assert.match(feedCardSource, /styles\.cardFooter/, 'pub crawl posts should use the normal footer action row');
 assert.match(feedCardSource, /getStopDrinkCount/, 'expanded pub crawl stop rows should count drink quantities, not beer rows');
-assert.match(feedCardSource, />Units<\/Text>/, 'pub crawl More stats should render a Units pill');
-assert.match(feedCardSource, /formatStatNumber\(summary\.units\)/, 'pub crawl Units pill should render the summary units value');
+assert.match(feedCardSource, /<ReceiptRow label="Units" value=\{formatStatNumber\(summary\.units\)\} \/>/, 'pub crawl More stats receipt should render the summary units value');
 assert.match(feedCardSource, /IgnoredDrinkBadge/, 'pub crawl More stats should render ignored drinks with the detective badge');
 assert.match(feedCardSource, /excludedFromStats=\{beer\.excludedFromStats\}/, 'pub crawl stop breakdown should place the badge beside the exact marked drink');
 assert.doesNotMatch(feedCardSource, /stop\.beers\.length\}\s*drinks/, 'expanded pub crawl stop rows should not undercount multi-quantity drinks');
