@@ -614,7 +614,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.primarySoft,
   },
   badgeIconLocked: {
-    backgroundColor: 'rgba(148, 163, 184, 0.08)',
+    backgroundColor: 'rgba(179, 165, 149, 0.08)',
   },
   badgeText: {
     ...typography.caption,

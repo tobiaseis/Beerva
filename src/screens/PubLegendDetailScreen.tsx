@@ -319,7 +319,6 @@ const styles = StyleSheet.create({
   kicker: {
     ...typography.tiny,
     color: colors.primary,
-    textTransform: 'uppercase',
   },
   pubTitle: {
     ...typography.h2,
@@ -351,7 +350,6 @@ const styles = StyleSheet.create({
   championKicker: {
     ...typography.tiny,
     color: colors.primary,
-    textTransform: 'uppercase',
   },
   championName: {
     ...typography.h3,
@@ -365,7 +363,6 @@ const styles = StyleSheet.create({
   sectionLabel: {
     ...typography.tiny,
     color: colors.textMuted,
-    textTransform: 'uppercase',
     marginTop: 4,
   },
   excludeButton: {

@@ -79,7 +79,7 @@
   "display": "standalone",
   "display_override": ["standalone", "browser"],
   "orientation": "portrait",
-  "theme_color": "#0D121A",
-  "background_color": "#0D121A",
+  "theme_color": "#15110E",
+  "background_color": "#15110E",
   "prefer_related_applications": false
 }

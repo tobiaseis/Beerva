@@ -28,6 +28,10 @@ export default function App() {
     Inter_500Medium,
     Inter_600SemiBold,
     Inter_700Bold,
+    // The package only ships per-weight font files (no per-weight modules),
+    // so load the two display weights directly instead of the barrel import.
+    BigShouldersDisplay_800ExtraBold: require('@expo-google-fonts/big-shoulders-display/BigShouldersDisplay_800ExtraBold.ttf'),
+    BigShouldersDisplay_700Bold: require('@expo-google-fonts/big-shoulders-display/BigShouldersDisplay_700Bold.ttf'),
   });
   const fontsReady = fontsLoaded || Boolean(fontError);
 

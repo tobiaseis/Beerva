@@ -2890,7 +2890,7 @@ const styles = StyleSheet.create({
     minHeight: 52,
     borderRadius: radius.lg,
     borderWidth: 1,
-    borderColor: 'rgba(16, 185, 129, 0.30)',
+    borderColor: 'rgba(143, 191, 90, 0.30)',
     backgroundColor: colors.successSoft,
     paddingHorizontal: 13,
     flexDirection: 'row',
@@ -2984,7 +2984,6 @@ const styles = StyleSheet.create({
     ...typography.tiny,
     color: '#38BDF8',
     fontWeight: '900',
-    textTransform: 'uppercase',
   },
   rouletteCtaTitle: {
     ...typography.body,
@@ -3196,7 +3195,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: colors.dangerSoft,
     borderWidth: 1,
-    borderColor: 'rgba(239, 68, 68, 0.24)',
+    borderColor: 'rgba(232, 97, 79, 0.24)',
   },
   sectionLabel: {
     ...typography.body,
@@ -3262,7 +3261,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    backgroundColor: 'rgba(18, 24, 38, 0.58)',
+    backgroundColor: 'rgba(26, 21, 18, 0.58)',
   },
   photoSavingText: {
     ...typography.caption,
@@ -3346,7 +3345,7 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(15, 23, 42, 0.82)',
+    backgroundColor: 'rgba(33, 27, 23, 0.82)',
   },
   addPhotoTile: {
     width: 82,
@@ -3391,8 +3390,8 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   pubCrawlEndButton: {
-    backgroundColor: 'rgba(239, 68, 68, 0.2)',
-    borderColor: 'rgba(239, 68, 68, 0.46)',
+    backgroundColor: 'rgba(232, 97, 79, 0.2)',
+    borderColor: 'rgba(232, 97, 79, 0.46)',
   },
   photoChoiceBackdrop: {
     flex: 1,

@@ -273,7 +273,6 @@ const styles = StyleSheet.create({
   winnerLabel: {
     ...typography.tiny,
     color: colors.textMuted,
-    textTransform: 'uppercase',
   },
   winnerName: {
     ...typography.body,

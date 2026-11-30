@@ -132,7 +132,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.danger,
   },
   outerRing: {
-    backgroundColor: 'rgba(239, 68, 68, 0.42)',
+    backgroundColor: 'rgba(232, 97, 79, 0.42)',
   },
   innerRing: {
     backgroundColor: 'rgba(248, 113, 113, 0.36)',

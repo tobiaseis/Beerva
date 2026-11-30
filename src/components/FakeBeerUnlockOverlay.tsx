@@ -69,7 +69,7 @@ const styles = StyleSheet.create({
   },
   feedDim: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(2, 6, 23, 0.7)',
+    backgroundColor: 'rgba(10, 7, 5, 0.7)',
   },
   risingBeer: {
     position: 'absolute',

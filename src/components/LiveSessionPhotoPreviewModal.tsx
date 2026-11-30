@@ -194,7 +194,7 @@ const styles = StyleSheet.create({
   },
   backdrop: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(2, 6, 23, 0.66)',
+    backgroundColor: 'rgba(10, 7, 5, 0.66)',
   },
   card: {
     maxHeight: '86%',
@@ -223,7 +223,6 @@ const styles = StyleSheet.create({
   eyebrow: {
     ...typography.tiny,
     color: colors.textMuted,
-    textTransform: 'uppercase',
     fontWeight: '900',
     letterSpacing: 0,
   },

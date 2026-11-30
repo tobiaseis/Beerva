@@ -429,7 +429,6 @@ const styles = StyleSheet.create({
   summaryLabel: {
     ...typography.tiny,
     color: colors.textMuted,
-    textTransform: 'uppercase',
   },
   summaryValue: {
     ...typography.h3,

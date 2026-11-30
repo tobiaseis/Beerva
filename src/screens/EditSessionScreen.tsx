@@ -1142,7 +1142,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: colors.dangerSoft,
     borderWidth: 1,
-    borderColor: 'rgba(239, 68, 68, 0.24)',
+    borderColor: 'rgba(232, 97, 79, 0.24)',
   },
   chugBottleMargin: {
     marginHorizontal: 16,
@@ -1211,7 +1211,7 @@ const styles = StyleSheet.create({
     gap: 7,
     backgroundColor: colors.dangerSoft,
     borderWidth: 1,
-    borderColor: 'rgba(239, 68, 68, 0.24)',
+    borderColor: 'rgba(232, 97, 79, 0.24)',
   },
   removePhotoText: {
     ...typography.caption,

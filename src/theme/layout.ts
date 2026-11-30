@@ -17,10 +17,10 @@ export const radius = {
 
 export const shadows = {
   card: {
-    boxShadow: '0 12px 30px rgba(2, 6, 23, 0.20)',
+    boxShadow: '0 12px 30px rgba(10, 7, 5, 0.20)',
   } as any,
   raised: {
-    boxShadow: '0 18px 42px rgba(2, 6, 23, 0.30)',
+    boxShadow: '0 18px 42px rgba(10, 7, 5, 0.30)',
   } as any,
 };
 

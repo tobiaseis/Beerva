@@ -226,7 +226,7 @@ const styles = StyleSheet.create({
   },
   backdrop: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(2, 6, 23, 0.54)',
+    backgroundColor: 'rgba(10, 7, 5, 0.54)',
   },
   card: {
     width: '100%',

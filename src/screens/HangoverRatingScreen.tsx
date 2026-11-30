@@ -354,7 +354,7 @@ const styles = StyleSheet.create({
     gap: 7,
     backgroundColor: colors.successSoft,
     borderWidth: 1,
-    borderColor: 'rgba(16, 185, 129, 0.30)',
+    borderColor: 'rgba(143, 191, 90, 0.30)',
   },
   currentScoreText: {
     ...typography.caption,

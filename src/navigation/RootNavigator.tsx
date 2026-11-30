@@ -96,7 +96,7 @@ const Stack = createNativeStackNavigator<RootStackParamList>();
 const navigationRef = createNavigationContainerRef<RootStackParamList>();
 const AUTH_BOOTSTRAP_TIMEOUT_MS = 12000;
 const PROFILE_CHECK_TIMEOUT_MS = 12000;
-const floatingTabBarBackground = '#172238';
+const floatingTabBarBackground = colors.surfaceRaised;
 
 const hasCachedUsername = (activeSession: Session | null) => (
   Boolean(activeSession?.user?.user_metadata?.username)
@@ -295,8 +295,8 @@ const MainTabs = () => {
     borderRadius: radius.pill,
     borderWidth: 1,
     borderTopWidth: 1,
-    borderColor: 'rgba(148, 163, 184, 0.18)',
-    borderTopColor: 'rgba(148, 163, 184, 0.18)',
+    borderColor: 'rgba(179, 165, 149, 0.18)',
+    borderTopColor: 'rgba(179, 165, 149, 0.18)',
     ...shadows.raised,
   };
 

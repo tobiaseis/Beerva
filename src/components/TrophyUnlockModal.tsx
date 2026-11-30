@@ -325,8 +325,7 @@ const styles = StyleSheet.create({
     fontWeight: '900',
     color: colors.primary,
     marginBottom: 24,
-    textTransform: 'uppercase',
-    letterSpacing: 1,
+    letterSpacing: 0,
   },
   iconStage: {
     width: 140,

@@ -562,7 +562,7 @@ const styles = StyleSheet.create({
     minHeight: 46,
     borderRadius: radius.md,
     borderWidth: 1,
-    borderColor: 'rgba(148, 163, 184, 0.24)',
+    borderColor: 'rgba(179, 165, 149, 0.24)',
     backgroundColor: colors.surfaceRaised,
     paddingHorizontal: 12,
     flexDirection: 'row',

@@ -78,7 +78,7 @@ const styles = StyleSheet.create({
   },
   danger: {
     backgroundColor: colors.dangerSoft,
-    borderColor: 'rgba(239, 68, 68, 0.28)',
+    borderColor: 'rgba(232, 97, 79, 0.28)',
   },
   ghost: {
     backgroundColor: 'transparent',

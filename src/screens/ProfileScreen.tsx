@@ -1162,7 +1162,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     bottom: 0,
     width: '100%',
-    backgroundColor: 'rgba(2, 6, 23, 0.64)',
+    backgroundColor: 'rgba(10, 7, 5, 0.64)',
     paddingVertical: 4,
     alignItems: 'center',
   },

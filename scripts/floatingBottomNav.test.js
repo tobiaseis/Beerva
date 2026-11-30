@@ -61,7 +61,7 @@ assert.match(
 );
 assert.match(
   source,
-  /floatingTabBarBackground\s*=\s*'#172238'/,
+  /floatingTabBarBackground\s*=\s*colors\.surfaceRaised/,
   'Floating nav should be darker than the old raised box without matching the post/background surfaces'
 );
 assert.match(

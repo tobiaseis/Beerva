@@ -142,7 +142,7 @@ const styles = StyleSheet.create({
   },
   backdrop: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(2, 6, 23, 0.58)',
+    backgroundColor: 'rgba(10, 7, 5, 0.58)',
   },
   sheet: {
     marginTop: 0,

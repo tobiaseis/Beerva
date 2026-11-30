@@ -11,7 +11,7 @@ const rootNavigatorSource = fs.readFileSync(path.join(root, 'src/navigation/Root
 const serviceWorkerSource = fs.readFileSync(path.join(root, 'public/sw.js'), 'utf8');
 const manifest = JSON.parse(fs.readFileSync(path.join(root, 'public/manifest.webmanifest'), 'utf8'));
 const manifestJson = JSON.parse(fs.readFileSync(path.join(root, 'public/manifest.json'), 'utf8'));
-const APP_BACKGROUND_RGB = { red: 0x0d, green: 0x12, blue: 0x1a };
+const APP_BACKGROUND_RGB = { red: 0x15, green: 0x11, blue: 0x0e };
 const MAX_BACKGROUND_CHANNEL_DELTA = 3;
 
 const readPngSize = (relativePath) => {

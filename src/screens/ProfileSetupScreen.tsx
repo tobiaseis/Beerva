@@ -314,7 +314,6 @@ const styles = StyleSheet.create({
     color: colors.primary,
     fontWeight: '800',
     marginBottom: 8,
-    textTransform: 'uppercase',
   },
   title: {
     ...typography.h1,
@@ -350,7 +349,7 @@ const styles = StyleSheet.create({
     bottom: 0,
     left: 0,
     right: 0,
-    backgroundColor: 'rgba(15, 23, 42, 0.78)',
+    backgroundColor: 'rgba(33, 27, 23, 0.78)',
     paddingVertical: 7,
     alignItems: 'center',
   },

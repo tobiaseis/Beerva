@@ -31,7 +31,7 @@
     "splash": {
       "image": "./assets/splash-icon.png",
       "resizeMode": "contain",
-      "backgroundColor": "#0D121A"
+      "backgroundColor": "#15110E"
     },
     "ios": {
       "supportsTablet": true,
@@ -45,7 +45,7 @@
       "googleServicesFile": "./google-services.json",
       "adaptiveIcon": {
         "foregroundImage": "./assets/beerva-android-adaptive-foreground.png",
-        "backgroundColor": "#0D121A"
+        "backgroundColor": "#15110E"
       },
       "edgeToEdgeEnabled": true,
       "predictiveBackGestureEnabled": false,
@@ -63,8 +63,8 @@
       "name": "Beerva",
       "shortName": "Beerva",
       "lang": "en",
-      "themeColor": "#0D121A",
-      "backgroundColor": "#0D121A",
+      "themeColor": "#15110E",
+      "backgroundColor": "#15110E",
       "display": "standalone",
       "scope": "/",
       "favicon": "./assets/favicon.png"

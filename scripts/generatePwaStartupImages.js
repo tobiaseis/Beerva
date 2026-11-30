@@ -7,7 +7,7 @@ const publicDir = path.join(root, 'public');
 const indexHtml = fs.readFileSync(path.join(publicDir, 'index.html'), 'utf8');
 const logo = PNG.sync.read(fs.readFileSync(path.join(publicDir, 'beerva-logo-transparent.png')));
 
-const BACKGROUND = { red: 0x0d, green: 0x12, blue: 0x1a };
+const BACKGROUND = { red: 0x15, green: 0x11, blue: 0x0e };
 const LOGO_WIDTH_CSS_PX = 96;
 const LOGO_CENTER_Y_OFFSET_CSS_PX = -32;
 const ANY_ICON_LOGO_SCALE = 0.7;

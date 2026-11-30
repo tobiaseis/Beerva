@@ -226,11 +226,11 @@ const styles = StyleSheet.create({
   },
   noticeSuccess: {
     backgroundColor: colors.successSoft,
-    borderColor: 'rgba(16, 185, 129, 0.28)',
+    borderColor: 'rgba(143, 191, 90, 0.28)',
   },
   noticeError: {
     backgroundColor: colors.dangerSoft,
-    borderColor: 'rgba(239, 68, 68, 0.28)',
+    borderColor: 'rgba(232, 97, 79, 0.28)',
   },
   noticeText: {
     ...typography.caption,

@@ -498,7 +498,6 @@ const styles = StyleSheet.create({
     ...typography.tiny,
     color: colors.primary,
     fontWeight: '800',
-    textTransform: 'uppercase',
   },
   title: {
     ...typography.h2,
@@ -640,7 +639,6 @@ const styles = StyleSheet.create({
     ...typography.tiny,
     color: colors.success,
     fontWeight: '800',
-    textTransform: 'uppercase',
   },
   resultName: {
     ...typography.h3,

@@ -693,7 +693,6 @@ const styles = StyleSheet.create({
   heroLabel: {
     ...typography.tiny,
     color: colors.primary,
-    textTransform: 'uppercase',
   },
   heroTitle: {
     ...typography.h3,
@@ -862,7 +861,6 @@ const styles = StyleSheet.create({
   friendWatchTitle: {
     ...typography.tiny,
     color: colors.textMuted,
-    textTransform: 'uppercase',
   },
   friendWatchError: {
     minHeight: 42,
@@ -898,7 +896,7 @@ const styles = StyleSheet.create({
   },
   friendSpotlightTileOverdue: {
     backgroundColor: colors.dangerSoft,
-    borderColor: 'rgba(239, 68, 68, 0.28)',
+    borderColor: 'rgba(232, 97, 79, 0.28)',
   },
   friendTileLabelRow: {
     flexDirection: 'row',
@@ -907,7 +905,6 @@ const styles = StyleSheet.create({
   },
   friendTileLabel: {
     ...typography.tiny,
-    textTransform: 'uppercase',
     fontWeight: '900',
     flex: 1,
     minWidth: 0,
@@ -986,7 +983,6 @@ const styles = StyleSheet.create({
   friendListTitle: {
     ...typography.tiny,
     color: colors.textMuted,
-    textTransform: 'uppercase',
   },
   friendLeaderRow: {
     backgroundColor: colors.card,

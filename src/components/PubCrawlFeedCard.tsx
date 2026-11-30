@@ -378,7 +378,7 @@ const styles = StyleSheet.create({
     backgroundColor: feedCardColors.card,
     borderColor: feedCardColors.border,
     ...shadows.card,
-    boxShadow: '0 10px 26px rgba(2, 6, 23, 0.18)',
+    boxShadow: '0 10px 26px rgba(10, 7, 5, 0.18)',
   },
   cardHeader: {
     flexDirection: 'row',
@@ -534,7 +534,6 @@ const styles = StyleSheet.create({
     ...typography.caption,
     color: colors.textMuted,
     fontSize: 9,
-    textTransform: 'uppercase',
     letterSpacing: 0,
     fontWeight: '800',
   },
@@ -556,13 +555,12 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: colors.dangerSoft,
     borderWidth: 1,
-    borderColor: 'rgba(239, 68, 68, 0.32)',
+    borderColor: 'rgba(232, 97, 79, 0.32)',
   },
   hangoverBadgeLabel: {
     ...typography.tiny,
     color: colors.textMuted,
     fontWeight: '900',
-    textTransform: 'uppercase',
   },
   hangoverBadgeValue: {
     color: colors.text,

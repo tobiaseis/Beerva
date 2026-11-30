@@ -71,8 +71,8 @@ const styles = StyleSheet.create({
   },
   pill: {
     ...shadows.raised,
-    backgroundColor: '#172238',
-    borderColor: 'rgba(148, 163, 184, 0.18)',
+    backgroundColor: colors.surfaceRaised,
+    borderColor: 'rgba(179, 165, 149, 0.18)',
     borderRadius: radius.pill,
     borderWidth: 1,
     flexDirection: 'row',
