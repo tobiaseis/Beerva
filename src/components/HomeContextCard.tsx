@@ -106,10 +106,10 @@ const styles = StyleSheet.create({
     lineHeight: 18,
   },
   dismiss: {
-    width: 36,
-    height: 36,
+    width: 44,
+    height: 44,
     marginRight: 8,
-    borderRadius: 18,
+    borderRadius: 22,
     alignItems: 'center',
     justifyContent: 'center',
   },

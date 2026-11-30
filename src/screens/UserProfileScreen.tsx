@@ -347,7 +347,7 @@ export const UserProfileScreen = ({ navigation, route }: any) => {
 
       const name = profile?.username || 'They';
       const template = INVITE_MESSAGES[Math.floor(Math.random() * INVITE_MESSAGES.length)];
-      showAlert('🍻 Cheers Incoming!', template.replace('{name}', name));
+      showAlert('Cheers incoming', template.replace('{name}', name));
     } catch (e: any) {
       console.error('Error sending invite', e);
       setInviteLoading(false);
@@ -367,7 +367,7 @@ export const UserProfileScreen = ({ navigation, route }: any) => {
     return (
       <View style={styles.container}>
         <View style={[styles.topBar, { paddingTop: screenTopBarPaddingTop }]}>
-          <TouchableOpacity style={styles.backButton} onPress={() => navigation.goBack()}>
+          <TouchableOpacity style={styles.backButton} onPress={() => navigation.goBack()} accessibilityRole="button" accessibilityLabel="Go back">
             <ArrowLeft color={colors.text} size={22} />
           </TouchableOpacity>
         </View>
@@ -392,7 +392,7 @@ export const UserProfileScreen = ({ navigation, route }: any) => {
       contentInsetAdjustmentBehavior="automatic"
     >
       <View style={[styles.topBar, { paddingTop: screenTopBarPaddingTop }]}>
-        <TouchableOpacity style={styles.backButton} onPress={() => navigation.goBack()}>
+        <TouchableOpacity style={styles.backButton} onPress={() => navigation.goBack()} accessibilityRole="button" accessibilityLabel="Go back">
           <ArrowLeft color={colors.text} size={22} />
         </TouchableOpacity>
         <Text style={styles.screenTitle}>{profile.username || 'Beer Lover'}</Text>
@@ -570,8 +570,8 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   backButton: {
-    width: 38,
-    height: 38,
+    width: 44,
+    height: 44,
     borderRadius: radius.pill,
     alignItems: 'center',
     justifyContent: 'center',
@@ -580,8 +580,8 @@ const styles = StyleSheet.create({
     borderColor: colors.borderSoft,
   },
   backButtonPlaceholder: {
-    width: 38,
-    height: 38,
+    width: 44,
+    height: 44,
   },
   screenTitle: {
     ...typography.h3,
@@ -615,7 +615,7 @@ const styles = StyleSheet.create({
   followStat: {
     alignItems: 'center',
     justifyContent: 'center',
-    minHeight: 34,
+    minHeight: 44,
     paddingVertical: 4,
     paddingHorizontal: 4,
     borderRadius: radius.pill,

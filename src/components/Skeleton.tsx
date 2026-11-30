@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { Animated, StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
+import { useReducedMotion } from '../lib/useReducedMotion';
 
 import { colors } from '../theme/colors';
 import { radius } from '../theme/layout';
@@ -13,8 +14,14 @@ type SkeletonProps = {
 
 export const Skeleton = ({ width = '100%', height = 16, borderRadius: br = radius.sm, style }: SkeletonProps) => {
   const opacity = useRef(new Animated.Value(0.35)).current;
+  const reduceMotion = useReducedMotion();
 
   useEffect(() => {
+    // A still placeholder when less motion is asked for.
+    if (reduceMotion) {
+      opacity.setValue(0.5);
+      return undefined;
+    }
     const animation = Animated.loop(
       Animated.sequence([
         Animated.timing(opacity, { toValue: 0.72, duration: 850, useNativeDriver: true }),
@@ -23,7 +30,7 @@ export const Skeleton = ({ width = '100%', height = 16, borderRadius: br = radiu
     );
     animation.start();
     return () => animation.stop();
-  }, [opacity]);
+  }, [opacity, reduceMotion]);
 
   return (
     <Animated.View

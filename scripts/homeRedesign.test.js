@@ -134,7 +134,8 @@ const read = (relativePath) => fs.readFileSync(path.join(root, relativePath), 'u
   assert.match(strip, /if \(sessions\.length === 0\) return null;/, 'the strip hides when nobody is out');
   assert.match(strip, /onPress=\{\(\) => onPreviewSession\(session\)\}/, 'each avatar opens that mate\'s live photos');
   assert.match(strip, /onPress=\{onSeeAll\}/, 'See all opens the full list');
-  assert.match(strip, /isReduceMotionEnabled/, 'the live dot respects reduce motion');
+  assert.match(strip, /<PulseDot \/>/, 'the live dot is the shared pulse, which respects reduced motion');
+  assert.match(read('src/components/PulseDot.tsx'), /useReducedMotion\(\)/);
   assert.match(feed, /<OutNowStrip\s+sessions=\{liveMateSessions\}\s+onPreviewSession=\{openLiveSessionPreview\}\s+onSeeAll=\{\(\) => setLiveMateSheetVisible\(true\)\}/);
   assert.doesNotMatch(feed, /LiveMateButton/, 'the header button is gone');
   assert.match(feed, /<LiveMateSessionsSheet/);

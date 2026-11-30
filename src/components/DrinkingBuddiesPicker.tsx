@@ -336,7 +336,7 @@ const styles = StyleSheet.create({
     opacity: 0.65,
   },
   inlineAddButton: {
-    minHeight: 38,
+    minHeight: 44,
     borderRadius: radius.pill,
     borderWidth: 1,
     borderColor: colors.primaryBorder,

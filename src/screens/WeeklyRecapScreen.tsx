@@ -11,6 +11,7 @@ import {
 import { CachedImage } from '../components/CachedImage';
 import { formatChallengeProgress, formatChallengeRank } from '../lib/challenges';
 import { fetchWeeklyRecap, formatNightDay, formatWeekRange, isRecapEmpty, shiftWeek, WeeklyRecap } from '../lib/weeklyRecap';
+import { PrintIn } from '../components/PrintIn';
 import { Receipt, ReceiptHeading, ReceiptNote, ReceiptRow, ReceiptRule } from '../components/Receipt';
 import { formatNightsInARow, formatWeeklyStreak } from '../lib/weeklyStreaks';
 import { colors } from '../theme/colors';
@@ -98,6 +99,7 @@ export const WeeklyRecapScreen = () => {
 
     return (
       <>
+        <PrintIn printKey={recap.weekStart}>
         <Receipt>
           <ReceiptHeading
             title={recap.isCurrentWeek ? 'This week so far' : 'Your week'}
@@ -150,6 +152,7 @@ export const WeeklyRecapScreen = () => {
           {recap.challenges.map((challenge) => (
             <TouchableOpacity
               key={challenge.slug}
+              style={styles.challengeLine}
               onPress={() => navigation.navigate('ChallengeDetail', { challengeSlug: challenge.slug })}
               activeOpacity={0.75}
               accessibilityRole="button"
@@ -164,6 +167,7 @@ export const WeeklyRecapScreen = () => {
             </TouchableOpacity>
           ))}
         </Receipt>
+        </PrintIn>
 
         {recap.mates.length > 0 ? (
           <View style={styles.card}>
@@ -242,6 +246,10 @@ export const WeeklyRecapScreen = () => {
 };
 
 const styles = StyleSheet.create({
+  challengeLine: {
+    minHeight: 44,
+    justifyContent: 'center',
+  },
   nightHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -300,8 +308,8 @@ const styles = StyleSheet.create({
     fontSize: 18,
   },
   iconButton: {
-    width: 38,
-    height: 38,
+    width: 44,
+    height: 44,
     borderRadius: radius.pill,
     alignItems: 'center',
     justifyContent: 'center',
@@ -313,8 +321,8 @@ const styles = StyleSheet.create({
     opacity: 0.35,
   },
   iconButtonPlaceholder: {
-    width: 38,
-    height: 38,
+    width: 44,
+    height: 44,
   },
   weekPicker: {
     flexDirection: 'row',
@@ -353,7 +361,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 6,
     paddingHorizontal: 14,
-    minHeight: 36,
+    minHeight: 44,
     borderRadius: radius.pill,
     backgroundColor: colors.primary,
   },

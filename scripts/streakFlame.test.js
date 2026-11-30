@@ -125,7 +125,7 @@ assert.match(profileScreen, /StreakAvatar/);
 assert.match(profileScreen, /showCount/);
 assert.match(profileScreen, /stats\.currentStreak|stats\?\.currentStreak/);
 assert.match(profileScreen, /followStatText/);
-assert.match(profileScreen, /followStat:\s*\{[\s\S]*?minHeight:\s*34/);
+assert.match(profileScreen, /followStat:\s*\{[\s\S]*?minHeight:\s*44/); // redesign phase 7: 44 px touch target
 assert.doesNotMatch(profileScreen, /minWidth:\s*216/);
 
 const userProfileScreen = readSource('src/screens/UserProfileScreen.tsx');
@@ -133,7 +133,7 @@ assert.match(userProfileScreen, /StreakAvatar/);
 assert.match(userProfileScreen, /showCount/);
 assert.match(userProfileScreen, /stats\.currentStreak|stats\?\.currentStreak/);
 assert.match(userProfileScreen, /followStatText/);
-assert.match(userProfileScreen, /followStat:\s*\{[\s\S]*?minHeight:\s*34/);
+assert.match(userProfileScreen, /followStat:\s*\{[\s\S]*?minHeight:\s*44/); // redesign phase 7: 44 px touch target
 assert.doesNotMatch(userProfileScreen, /minWidth:\s*216/);
 
 console.log('profile wiring assertions passed');

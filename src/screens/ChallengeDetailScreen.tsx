@@ -419,8 +419,8 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   backButton: {
-    width: 38,
-    height: 38,
+    width: 44,
+    height: 44,
     borderRadius: 19,
     alignItems: 'center',
     justifyContent: 'center',
@@ -429,8 +429,8 @@ const styles = StyleSheet.create({
     borderColor: colors.borderSoft,
   },
   backButtonPlaceholder: {
-    width: 38,
-    height: 38,
+    width: 44,
+    height: 44,
   },
   screenTitle: {
     ...typography.h3,
@@ -490,7 +490,7 @@ const styles = StyleSheet.create({
   },
   joinButtonCompact: {
     alignSelf: 'flex-start',
-    minHeight: 32,
+    minHeight: 44,
     borderRadius: radius.pill,
     backgroundColor: colors.primary,
     paddingHorizontal: 14,
@@ -537,7 +537,7 @@ const styles = StyleSheet.create({
     fontWeight: '800',
   },
   leaderboardScopeControl: {
-    minHeight: 36,
+    minHeight: 50,
     borderRadius: radius.pill,
     backgroundColor: colors.surface,
     borderWidth: 1,
@@ -547,7 +547,7 @@ const styles = StyleSheet.create({
   },
   leaderboardScopeButton: {
     flex: 1,
-    minHeight: 28,
+    minHeight: 44,
     borderRadius: radius.pill,
     alignItems: 'center',
     justifyContent: 'center',

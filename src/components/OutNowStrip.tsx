@@ -1,8 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React from 'react';
 import {
-  AccessibilityInfo,
-  Animated,
-  Easing,
   ScrollView,
   StyleSheet,
   Text,
@@ -15,6 +12,7 @@ import { colors } from '../theme/colors';
 import { radius, spacing } from '../theme/layout';
 import { fontFamily, typography } from '../theme/typography';
 import { CachedImage } from './CachedImage';
+import { PulseDot } from './PulseDot';
 import {
   formatLiveMateCount,
   getLiveMateDisplayName,
@@ -30,56 +28,6 @@ type OutNowStripProps = {
 
 const AVATAR_SIZE = 52;
 
-// A quiet pulse beside "Out now". Static when the user asks for less motion.
-const LiveDot = () => {
-  const pulse = useRef(new Animated.Value(0)).current;
-  const [reduceMotion, setReduceMotion] = useState(false);
-
-  useEffect(() => {
-    let active = true;
-    AccessibilityInfo.isReduceMotionEnabled()
-      .then((enabled) => {
-        if (active) setReduceMotion(Boolean(enabled));
-      })
-      .catch(() => {});
-    const subscription = AccessibilityInfo.addEventListener?.('reduceMotionChanged', setReduceMotion);
-    return () => {
-      active = false;
-      subscription?.remove?.();
-    };
-  }, []);
-
-  useEffect(() => {
-    pulse.setValue(0);
-    if (reduceMotion) return undefined;
-    const loop = Animated.loop(
-      Animated.timing(pulse, {
-        toValue: 1,
-        duration: 1600,
-        easing: Easing.out(Easing.quad),
-        useNativeDriver: true,
-      })
-    );
-    loop.start();
-    return () => loop.stop();
-  }, [pulse, reduceMotion]);
-
-  const ringScale = pulse.interpolate({ inputRange: [0, 1], outputRange: [1, 2.4] });
-  const ringOpacity = pulse.interpolate({ inputRange: [0, 1], outputRange: [0.5, 0] });
-
-  return (
-    <View style={styles.liveDotWrap}>
-      {reduceMotion ? null : (
-        <Animated.View
-          pointerEvents="none"
-          style={[styles.liveDotRing, { opacity: ringOpacity, transform: [{ scale: ringScale }] }]}
-        />
-      )}
-      <View style={styles.liveDot} />
-    </View>
-  );
-};
-
 // Mates with a live session, at the top of Home. Tap a face for their live
 // photos; "See all" opens the full list with pints and start times.
 export const OutNowStrip = ({ sessions, onPreviewSession, onSeeAll }: OutNowStripProps) => {
@@ -89,7 +37,7 @@ export const OutNowStrip = ({ sessions, onPreviewSession, onSeeAll }: OutNowStri
     <View style={styles.container}>
       <View style={styles.header}>
         <View style={styles.titleRow}>
-          <LiveDot />
+          <PulseDot />
           <Text style={styles.title}>Out now</Text>
           <Text style={styles.count}>{formatLiveMateCount(sessions.length)}</Text>
         </View>
@@ -174,31 +122,11 @@ const styles = StyleSheet.create({
     ...typography.caption,
     fontSize: 13,
   },
-  liveDotWrap: {
-    width: 10,
-    height: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
-    alignSelf: 'center',
-  },
-  liveDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: colors.danger,
-  },
-  liveDotRing: {
-    position: 'absolute',
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: colors.danger,
-  },
   seeAll: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 2,
-    minHeight: 32,
+    minHeight: 44,
   },
   seeAllText: {
     ...typography.caption,

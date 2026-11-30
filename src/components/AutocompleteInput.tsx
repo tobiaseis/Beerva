@@ -202,6 +202,7 @@ const styles = StyleSheet.create({
     flex: 1,
     ...typography.body,
     color: colors.text,
+    minHeight: 44,
   },
   dropdown: {
     marginTop: 4,

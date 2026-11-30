@@ -64,7 +64,7 @@ const getStopDrinkCount = (stop: PubCrawlStop) => (
 );
 
 const getCheersLabel = (count: number) => `${count} ${count === 1 ? 'Cheer' : 'Cheers'}`;
-const getCommentsLabel = (count: number) => `${count} ${count === 1 ? 'Comment' : 'Comments'}`;
+const getCommentsLabel = (count: number) => `${count} ${count === 1 ? 'comment' : 'comments'}`;
 
 const CheersLogo = React.memo(({ muted = false }: CheersLogoProps) => {
   const [imageFailed, setImageFailed] = useState(false);
@@ -334,6 +334,7 @@ export const PubCrawlFeedCard = ({
                 <TouchableOpacity
                   key={comment.id}
                   style={styles.commentPreviewRow}
+                  accessibilityRole="button"
                   onPress={() => onOpenComments(crawl)}
                   activeOpacity={0.72}
                 >
@@ -343,7 +344,7 @@ export const PubCrawlFeedCard = ({
                   </Text>
                 </TouchableOpacity>
               ))}
-              <TouchableOpacity onPress={() => onOpenComments(crawl)} activeOpacity={0.72}>
+              <TouchableOpacity style={styles.viewCommentsTouch} onPress={() => onOpenComments(crawl)} activeOpacity={0.72} accessibilityRole="button">
                 <Text style={styles.viewCommentsText}>
                   {crawl.commentsCount > latestComments.length
                     ? `View all ${getCommentsLabel(crawl.commentsCount).toLowerCase()}`
@@ -378,6 +379,9 @@ const styles = StyleSheet.create({
   },
   avatarLink: {
     paddingTop: 2,
+    minWidth: 44,
+    minHeight: 44,
+    alignItems: 'center',
   },
   avatar: {
     width: 38,
@@ -405,11 +409,12 @@ const styles = StyleSheet.create({
   },
   bylineRow: {
     flexDirection: 'row',
-    alignItems: 'baseline',
+    alignItems: 'center',
     alignSelf: 'flex-start',
     maxWidth: '100%',
     gap: 8,
     marginTop: 3,
+    minHeight: 24,
   },
   userName: {
     ...typography.caption,
@@ -488,13 +493,14 @@ const styles = StyleSheet.create({
     lineHeight: 22,
   },
   statsToggle: {
-    minHeight: 24,
+    minHeight: 44,
     alignSelf: 'flex-start',
     borderRadius: radius.pill,
     paddingRight: 0,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 3,
+    marginVertical: -10,
   },
   statsToggleText: {
     ...typography.caption,
@@ -598,7 +604,7 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   commentPreviewRow: {
-    minHeight: 20,
+    minHeight: 24,
     justifyContent: 'center',
   },
   commentPreviewText: {
@@ -609,6 +615,11 @@ const styles = StyleSheet.create({
   commentPreviewName: {
     color: colors.text,
     fontWeight: '800',
+  },
+  viewCommentsTouch: {
+    minHeight: 24,
+    justifyContent: 'center',
+    alignSelf: 'flex-start',
   },
   viewCommentsText: {
     ...typography.caption,
@@ -631,10 +642,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    minHeight: 30,
+    minHeight: 44,
     paddingHorizontal: 2,
     borderRadius: radius.pill,
     gap: 6,
+    minWidth: 44,
   },
   actionBtnActive: {
     backgroundColor: feedCardColors.actionActiveBackground,

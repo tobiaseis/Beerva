@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
+import { PulseDot } from '../../components/PulseDot';
 import { describeLiveDuration, formatLiveDuration } from '../../lib/activeSessionClock';
 import { formatStartedAt } from '../../lib/logNight';
 import { colors } from '../../theme/colors';
@@ -40,7 +41,7 @@ export const LiveNightHeader = ({ pubName, startedAt, stopLabel, note, aside, ch
       <View style={styles.topRow}>
         <View style={styles.titleBlock}>
           <View style={styles.liveRow}>
-            <View style={styles.liveDot} />
+            <PulseDot />
             <Text style={styles.liveLabel}>{stopLabel || 'Out tonight'}</Text>
           </View>
           <Text style={styles.pubName} numberOfLines={2}>{pubName}</Text>
@@ -85,12 +86,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 7,
-  },
-  liveDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: colors.danger,
   },
   liveLabel: {
     ...typography.caption,

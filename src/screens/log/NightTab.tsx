@@ -68,35 +68,39 @@ export const NightTab = ({
         {readOnly ? null : (
           <View style={styles.beerRowActions}>
             <View style={styles.quantityControls}>
+            {/* 44 px to tap; the 30 px circles match the post editor's stepper. */}
             <TouchableOpacity
-              style={[styles.quantityButton, canDecrementBeerQuantity(beer) ? null : styles.quantityButtonDisabled]}
+              style={styles.touchTarget}
               onPress={() => onDecrement?.(beer)}
               disabled={!canDecrementBeerQuantity(beer)}
-              hitSlop={{ top: 8, right: 2, bottom: 8, left: 8 }}
               accessibilityRole="button"
               accessibilityLabel={`Remove one ${beer.beer_name}`}
               accessibilityState={{ disabled: !canDecrementBeerQuantity(beer) }}
             >
-              <Minus color={canDecrementBeerQuantity(beer) ? colors.paperInk : colors.paperMuted} size={15} />
+              <View style={[styles.quantityButton, canDecrementBeerQuantity(beer) ? null : styles.quantityButtonDisabled]}>
+                <Minus color={canDecrementBeerQuantity(beer) ? colors.paperInk : colors.paperMuted} size={15} />
+              </View>
             </TouchableOpacity>
             <TouchableOpacity
-              style={styles.quantityButton}
+              style={styles.touchTarget}
               onPress={() => onIncrement?.(beer)}
-              hitSlop={{ top: 8, right: 3, bottom: 8, left: 2 }}
               accessibilityRole="button"
               accessibilityLabel={`Add one more ${beer.beer_name}`}
             >
-              <Plus color={colors.paperInk} size={15} />
+              <View style={styles.quantityButton}>
+                <Plus color={colors.paperInk} size={15} />
+              </View>
             </TouchableOpacity>
             </View>
             <TouchableOpacity
-              style={styles.removeButton}
+              style={styles.touchTarget}
               onPress={() => onRemove?.(beer)}
-              hitSlop={{ top: 8, right: 8, bottom: 8, left: 3 }}
               accessibilityRole="button"
               accessibilityLabel={`Remove ${beer.beer_name}`}
             >
-              <Trash2 color={PAPER_DANGER} size={16} />
+              <View style={styles.removeButton}>
+                <Trash2 color={PAPER_DANGER} size={16} />
+              </View>
             </TouchableOpacity>
           </View>
         )}
@@ -151,12 +155,17 @@ const styles = StyleSheet.create({
   beerRowActions: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    marginRight: -7,
   },
   // Same size and shape as the stepper in the post editor, inked for paper.
   quantityControls: {
     flexDirection: 'row',
-    gap: 5,
+  },
+  touchTarget: {
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   quantityButton: {
     width: 30,

@@ -315,3 +315,21 @@ Phase 0: build the six mockups and approve the direction, font and palette. Then
   - More people (the existing browse list)
   - A search shows only results. Follow buttons are soft brass so a full screen stays within the brass budget.
 - Other people's profiles share the Me stats panel and drop the "·" meta line.
+
+**Phase 7 (polish and QA), built on the redesign branch**
+- Empty states: the drawn halo illustrations are gone. Every empty screen says what's missing and offers the next step (Find mates, Log a night, Try again, Invite a mate, See Pub Legends).
+- Motion:
+  - One `useReducedMotion` hook drives the decorative motion: the shared `PulseDot` (Out now, live timer), the recap receipt printing in (240 ms), the skeleton shimmer and the trophy celebration loops. All of it stops under reduced motion.
+  - There is no bounce easing on UI state.
+  - The pull-to-refresh spinner and the fake beer easter egg keep their motion, as a loading indicator and an opt-in toy.
+- Accessibility:
+  - Every focusable element has a name, including back buttons, the avatar edit badge and notification avatars.
+  - Keyboard focus on web is a 2 px brass ring; it used to be a near-black outline that was effectively invisible.
+  - Icon and button controls are at least 44 x 44. Small visual circles (post edit and delete, the steppers on the tab and in the editor, the avatar badge) sit inside 44 px touch areas. Text-only links are at least 24 px (WCAG 2.5.8).
+  - The roulette "777" badge is large text now, so it passes 3:1.
+- Audit:
+  - `scripts/qa/auditScreens.js` (`npm run qa:audit`) checks 13 screen states (including a live night and its review) at 360 and 390 px: unnamed controls, tap targets, text contrast, small uppercase or tracked labels, middle dots and glued arrows, and the brass share. It passes in strict mode.
+  - Two documented exceptions: Log's idle screen is 5.3-5.7% brass because of the full-width primary "Start the night" button, and the suspicious-drink badge keeps its detective emoji, a deliberate and tested choice.
+- Copy: the post flame and the invite alert no longer use emoji; the flame is a drawn icon. Comment counts are in sentence case.
+- The user announcement is in `docs/announcements/2026-12-bar-tab-redesign.md`.
+- Not done here: the Android APK. EAS builds need the Expo account, which this environment does not have. Run `npm run build:android:apk` locally.

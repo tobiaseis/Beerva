@@ -418,8 +418,15 @@ export const ProfileScreen = ({ route }: any) => {
             weeklyStreak={weeklyStreak.weeklyStreak}
             showCount
           />
-          <TouchableOpacity style={styles.editBadge} onPress={() => setIsEditing(true)}>
-            <Edit2 color={colors.background} size={16} />
+          <TouchableOpacity
+            style={styles.editBadge}
+            onPress={() => setIsEditing(true)}
+            accessibilityRole="button"
+            accessibilityLabel="Edit profile"
+          >
+            <View style={styles.editBadgeCircle}>
+              <Edit2 color={colors.background} size={16} />
+            </View>
           </TouchableOpacity>
         </View>
         <Text style={typography.h1}>{profile?.username || 'Beer Lover'}</Text>
@@ -658,9 +665,9 @@ const styles = StyleSheet.create({
     position: 'absolute',
     right: 16,
     zIndex: 2,
-    width: 40,
-    height: 40,
-    borderRadius: radius.pill,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: colors.surface,
@@ -678,10 +685,17 @@ const styles = StyleSheet.create({
     borderWidth: 3,
     borderColor: colors.primaryBorder,
   },
+  // A 44 px touch area around the small pencil badge.
   editBadge: {
     position: 'absolute',
-    bottom: 0,
-    right: 0,
+    bottom: -6,
+    right: -6,
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  editBadgeCircle: {
     backgroundColor: colors.primary,
     width: 32,
     height: 32,
@@ -701,7 +715,7 @@ const styles = StyleSheet.create({
   followStat: {
     alignItems: 'center',
     justifyContent: 'center',
-    minHeight: 34,
+    minHeight: 44,
     paddingVertical: 4,
     paddingHorizontal: 4,
     borderRadius: radius.pill,
@@ -844,8 +858,8 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   followModalClose: {
-    width: 38,
-    height: 38,
+    width: 44,
+    height: 44,
     borderRadius: 19,
     alignItems: 'center',
     justifyContent: 'center',

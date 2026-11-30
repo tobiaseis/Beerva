@@ -105,11 +105,14 @@ const assertModernFeedCard = (source, label) => {
     /alignSelf:\s*'flex-start'/,
     `${label} actions should size to their content`
   );
+  // Redesign phase 7: still small and borderless to look at, but a 44 px
+  // touch target (checklist item 9).
   assert.match(
     actionBlock,
-    /minHeight:\s*30/,
-    `${label} actions should be small Instagram-style controls`
+    /minHeight:\s*44/,
+    `${label} actions should be compact controls with a 44 px touch target`
   );
+  assert.match(actionBlock, /minWidth:\s*44/, `${label} actions should be at least 44 px wide to tap`);
   assert.match(
     actionBlock,
     /paddingHorizontal:\s*2/,

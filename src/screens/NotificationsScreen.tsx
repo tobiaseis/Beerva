@@ -4,7 +4,7 @@ import { useFocusEffect } from '@react-navigation/native';
 import { ArrowLeft, Beer, CalendarCheck, Check, Coffee, MapPin, Megaphone, MessageCircle, PartyPopper, Timer, UserPlus, XCircle } from 'lucide-react-native';
 
 import { CachedImage } from '../components/CachedImage';
-import { EmptyIllustration } from '../components/EmptyIllustration';
+import { EmptyState } from '../components/EmptyState';
 import {
   getNotificationMessage,
   getOfficialNotificationBody,
@@ -525,7 +525,12 @@ export const NotificationsScreen = ({ navigation }: any) => {
     return (
       <View style={[styles.card, !item.read && styles.unreadCard]}>
         {item.actor_id ? (
-          <TouchableOpacity onPress={() => openProfile(item.actor_id as string)} style={styles.avatarContainer}>
+          <TouchableOpacity
+            onPress={() => openProfile(item.actor_id as string)}
+            style={styles.avatarContainer}
+            accessibilityRole="button"
+            accessibilityLabel={`Open ${item.profiles?.username || 'their'}'s profile`}
+          >
             <CachedImage
               uri={item.profiles?.avatar_url}
               fallbackUri={`https://i.pravatar.cc/150?u=${item.actor_id}`}
@@ -637,7 +642,7 @@ export const NotificationsScreen = ({ navigation }: any) => {
   return (
     <View style={styles.container}>
       <View style={[styles.topBar, { paddingTop: screenTopBarPaddingTop }]}>
-        <TouchableOpacity style={styles.backButton} onPress={() => navigation.goBack()}>
+        <TouchableOpacity style={styles.backButton} onPress={() => navigation.goBack()} accessibilityRole="button" accessibilityLabel="Go back">
           <ArrowLeft color={colors.text} size={22} />
         </TouchableOpacity>
         <Text style={styles.screenTitle}>Notifications</Text>
@@ -662,11 +667,11 @@ export const NotificationsScreen = ({ navigation }: any) => {
           contentContainerStyle={[styles.listContent, listRows.length === 0 ? styles.emptyContent : null]}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />}
           ListEmptyComponent={
-            <View style={styles.emptyState}>
-              <EmptyIllustration kind="notifications" size={170} />
-              <Text style={styles.emptyTitle}>No notifications</Text>
-              <Text style={styles.emptyText}>When someone follows you, cheers your beer, or comments on your session, you will see it here.</Text>
-            </View>
+            <EmptyState
+              title="No notifications"
+              text="When someone follows you, cheers your night or comments on it, you'll see it here."
+              actions={[{ label: 'Find mates', onPress: () => navigation.navigate('MainTabs', { screen: 'People' }), primary: true }]}
+            />
           }
         />
       )}
@@ -689,8 +694,8 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   backButton: {
-    width: 38,
-    height: 38,
+    width: 44,
+    height: 44,
     borderRadius: radius.pill,
     alignItems: 'center',
     justifyContent: 'center',
@@ -699,8 +704,8 @@ const styles = StyleSheet.create({
     borderColor: colors.borderSoft,
   },
   backButtonPlaceholder: {
-    width: 38,
-    height: 38,
+    width: 44,
+    height: 44,
   },
   screenTitle: {
     ...typography.h3,
@@ -797,7 +802,7 @@ const styles = StyleSheet.create({
     marginTop: 12,
   },
   inviteActionButton: {
-    minHeight: 40,
+    minHeight: 44,
     minWidth: 126,
     borderRadius: radius.pill,
     paddingHorizontal: 12,
@@ -843,7 +848,7 @@ const styles = StyleSheet.create({
   },
   declineBuddyButton: {
     alignSelf: 'flex-start',
-    minHeight: 38,
+    minHeight: 44,
     borderRadius: radius.pill,
     paddingHorizontal: 12,
     marginTop: 12,
@@ -861,7 +866,7 @@ const styles = StyleSheet.create({
   },
   hangoverActionButton: {
     alignSelf: 'flex-start',
-    minHeight: 38,
+    minHeight: 44,
     borderRadius: radius.pill,
     paddingHorizontal: 12,
     marginTop: 12,
@@ -883,19 +888,5 @@ const styles = StyleSheet.create({
     backgroundColor: colors.primarySoft,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  emptyState: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 30,
-    gap: 12,
-  },
-  emptyTitle: {
-    ...typography.h3,
-  },
-  emptyText: {
-    ...typography.bodyMuted,
-    textAlign: 'center',
   },
 });

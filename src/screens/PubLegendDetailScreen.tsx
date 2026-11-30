@@ -4,7 +4,7 @@ import { useFocusEffect } from '@react-navigation/native';
 import { ArrowLeft, Beer, Crown, Trophy, User } from 'lucide-react-native';
 
 import { CachedImage } from '../components/CachedImage';
-import { EmptyIllustration } from '../components/EmptyIllustration';
+import { EmptyState } from '../components/EmptyState';
 import { confirmDestructive, showAlert } from '../lib/dialogs';
 import { formatTruePints, PubKingSession } from '../lib/pubLegends';
 import { fetchKingOfThePub, setPubPlaceCategory } from '../lib/pubLegendsApi';
@@ -240,11 +240,13 @@ export const PubLegendDetailScreen = ({ navigation, route }: any) => {
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />}
           ListHeaderComponent={renderHeader}
           ListEmptyComponent={
-            <View style={styles.emptyState}>
-              <EmptyIllustration kind="trophy" size={170} />
-              <Text style={styles.emptyTitle}>{errorMessage ? 'Could not load the crown' : 'No King of the Pub yet'}</Text>
-              <Text style={styles.emptyText}>{errorMessage || 'Published sessions at this pub will compete here.'}</Text>
-            </View>
+            <EmptyState
+              title={errorMessage ? 'Could not load the crown' : 'No King of the Pub yet'}
+              text={errorMessage || 'Post a night here and the crown is yours to take.'}
+              actions={errorMessage
+                ? [{ label: 'Try again', onPress: onRefresh, primary: true }]
+                : [{ label: 'Log a night', onPress: () => navigation.navigate('MainTabs', { screen: 'Record' }), primary: true }]}
+            />
           }
         />
       )}
@@ -460,20 +462,5 @@ const styles = StyleSheet.create({
   statText: {
     ...typography.tiny,
     color: colors.text,
-  },
-  emptyState: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 28,
-    gap: 12,
-  },
-  emptyTitle: {
-    ...typography.h3,
-    textAlign: 'center',
-  },
-  emptyText: {
-    ...typography.bodyMuted,
-    textAlign: 'center',
   },
 });

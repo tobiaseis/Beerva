@@ -118,6 +118,14 @@
         box-shadow: none;
       }
 
+      /* Keyboard focus: a brass ring, visible on the dark room colour. Mouse and
+         touch never show it (focus-visible only). */
+      [role="button"]:focus-visible, [role="link"]:focus-visible, [role="tab"]:focus-visible,
+      [role="switch"]:focus-visible, a:focus-visible, [tabindex="0"]:focus-visible {
+        outline: 2px solid #F0A93A;
+        outline-offset: 2px;
+      }
+
       ::-webkit-scrollbar {
         display: none;
       }

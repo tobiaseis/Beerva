@@ -788,7 +788,7 @@ export const PostDetailScreen = () => {
   return (
     <View style={styles.container}>
       <View style={[styles.topBar, { paddingTop: screenTopBarPaddingTop }]}>
-        <TouchableOpacity style={styles.backButton} onPress={() => navigation.goBack()}>
+        <TouchableOpacity style={styles.backButton} onPress={() => navigation.goBack()} accessibilityRole="button" accessibilityLabel="Go back">
           <ArrowLeft color={colors.text} size={22} />
         </TouchableOpacity>
         <Text style={styles.screenTitle}>Post</Text>
@@ -895,8 +895,8 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   backButton: {
-    width: 38,
-    height: 38,
+    width: 44,
+    height: 44,
     borderRadius: radius.pill,
     alignItems: 'center',
     justifyContent: 'center',
@@ -905,8 +905,8 @@ const styles = StyleSheet.create({
     borderColor: colors.borderSoft,
   },
   backButtonPlaceholder: {
-    width: 38,
-    height: 38,
+    width: 44,
+    height: 44,
   },
   screenTitle: {
     ...typography.h3,
@@ -1004,8 +1004,8 @@ const styles = StyleSheet.create({
     color: colors.text,
   },
   commentSendButton: {
-    width: 42,
-    height: 42,
+    width: 44,
+    height: 44,
     borderRadius: 21,
     alignItems: 'center',
     justifyContent: 'center',

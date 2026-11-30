@@ -2,7 +2,7 @@ import React, { useState, useCallback, useEffect, useRef } from 'react';
 import { View, Text, StyleSheet, FlatList, Image, ActivityIndicator, RefreshControl, TouchableOpacity, Pressable, Alert, Platform, Animated, Modal, KeyboardAvoidingView, ScrollView } from 'react-native';
 import { colors } from '../theme/colors';
 import { fontFamily, typography } from '../theme/typography';
-import { Beer, ChevronDown, ChevronUp, Edit3, ImagePlus, Trash2, Bell, AlertTriangle, RefreshCw, MessageCircle, Send, X } from 'lucide-react-native';
+import { Beer, ChevronDown, ChevronUp, Edit3, Flame, ImagePlus, Trash2, Bell, AlertTriangle, RefreshCw, MessageCircle, Send, X } from 'lucide-react-native';
 import { supabase } from '../lib/supabase';
 import { FeedComment, FeedItem, FeedSession, ProfilePreview } from '../lib/feedTypes';
 import { fetchFeedPage } from '../lib/feedApi';
@@ -21,7 +21,7 @@ import { radius, shadows } from '../theme/layout';
 import { usePwaParityInsets } from '../theme/usePwaParityInsets';
 import { hapticLight, hapticMedium, hapticWarning } from '../lib/haptics';
 import { useNotifications } from '../lib/notificationsContext';
-import { EmptyIllustration } from '../components/EmptyIllustration';
+import { EmptyState } from '../components/EmptyState';
 import { FeedList } from '../components/FeedList';
 import { usePostViewTracking } from '../lib/usePostViewTracking';
 import { formatNightsInARow, shouldShowNightsInARow } from '../lib/weeklyStreaks';
@@ -211,7 +211,7 @@ const getCheersLabel = (count: number) => {
 };
 
 const getCommentsLabel = (count: number) => {
-  return `${count} ${count === 1 ? 'Comment' : 'Comments'}`;
+  return `${count} ${count === 1 ? 'comment' : 'comments'}`;
 };
 
 type CheersLogoProps = {
@@ -443,30 +443,36 @@ export const FeedSessionCard = React.memo(({
             <Text style={styles.timeText} numberOfLines={1}>{getTimeAgo(item.created_at)}</Text>
           </TouchableOpacity>
           {shouldShowNightsInARow(item.nights_in_a_row) ? (
-            <Text style={styles.nightsInARowText} numberOfLines={1}>
-              🔥 {formatNightsInARow(item.nights_in_a_row as number)}
-            </Text>
+            <View style={styles.nightsInARowRow}>
+              <Flame color={colors.primary} size={14} />
+              <Text style={styles.nightsInARowText} numberOfLines={1}>
+                {formatNightsInARow(item.nights_in_a_row as number)}
+              </Text>
+            </View>
           ) : null}
         </View>
         {isOwnPost ? (
           <View style={styles.ownerActions}>
+            {/* 44 px to tap, a small circle to see. */}
             <TouchableOpacity
-              style={styles.editButton}
+              style={styles.ownerActionTouch}
               onPress={() => onEditSession(item)}
-              hitSlop={{ top: 10, right: 10, bottom: 10, left: 10 }}
               accessibilityRole="button"
               accessibilityLabel="Edit post"
             >
-              <Edit3 color={colors.primary} size={17} />
+              <View style={styles.editButton}>
+                <Edit3 color={colors.primary} size={17} />
+              </View>
             </TouchableOpacity>
             <TouchableOpacity
-              style={styles.deleteButton}
+              style={styles.ownerActionTouch}
               onPress={() => onDeleteSession(item)}
-              hitSlop={{ top: 10, right: 10, bottom: 10, left: 10 }}
               accessibilityRole="button"
               accessibilityLabel="Delete post"
             >
-              <Trash2 color={colors.danger} size={18} />
+              <View style={styles.deleteButton}>
+                <Trash2 color={colors.danger} size={18} />
+              </View>
             </TouchableOpacity>
           </View>
         ) : null}
@@ -729,6 +735,7 @@ export const FeedSessionCard = React.memo(({
                 <TouchableOpacity
                   key={comment.id}
                   style={styles.commentPreviewRow}
+                  accessibilityRole="button"
                   onPress={() => onOpenComments(item)}
                   activeOpacity={0.72}
                 >
@@ -738,7 +745,7 @@ export const FeedSessionCard = React.memo(({
                   </Text>
                 </TouchableOpacity>
               ))}
-              <TouchableOpacity onPress={() => onOpenComments(item)} activeOpacity={0.72}>
+              <TouchableOpacity style={styles.viewCommentsTouch} onPress={() => onOpenComments(item)} activeOpacity={0.72} accessibilityRole="button">
                 <Text style={styles.viewCommentsText}>
                   {item.comments_count > latestComments.length
                     ? `View all ${getCommentsLabel(item.comments_count).toLowerCase()}`
@@ -1580,23 +1587,23 @@ export const FeedScreen = ({ route }: any) => {
   }, [liveMateSessions, openLiveSessionPreview, pullDistance, refreshing, renderHomeContextCard]);
 
   const renderEmptyFeed = useCallback(() => (
-    <View style={styles.emptyState}>
-      <EmptyIllustration kind="feed" size={170} />
-      <Text style={styles.emptyTitle}>
-        {followedUserCount === 0 ? 'Build your beer crew' : 'Quiet feed'}
-      </Text>
-      <Text style={styles.emptyText}>
-        {followedUserCount === 0
-          ? 'Follow friends to see their sessions here alongside your own.'
-          : 'No one in your feed has posted a session yet.'}
-      </Text>
-      {followedUserCount === 0 ? (
-        <TouchableOpacity style={styles.emptyButton} onPress={openPeople} activeOpacity={0.75}>
-          <Text style={styles.emptyButtonText}>Find People</Text>
-        </TouchableOpacity>
-      ) : null}
-    </View>
-  ), [followedUserCount, openPeople]);
+    followedUserCount === 0 ? (
+      <EmptyState
+        title="Build your beer crew"
+        text="Follow your mates to see their nights here alongside your own."
+        actions={[{ label: 'Find mates', onPress: openPeople, primary: true }]}
+      />
+    ) : (
+      <EmptyState
+        title="Quiet feed"
+        text="No one you follow has posted a night yet. Be the first."
+        actions={[
+          { label: 'Log a night', onPress: () => navigation.navigate('Record'), primary: true },
+          { label: 'Find mates', onPress: openPeople },
+        ]}
+      />
+    )
+  ), [followedUserCount, navigation, openPeople]);
 
   const renderFeedFooter = useCallback(() => {
     if (!loadingMore) return null;
@@ -2125,6 +2132,10 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.borderSoft,
+    minWidth: 44,
+    minHeight: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   badge: {
     position: 'absolute',
@@ -2219,6 +2230,9 @@ const styles = StyleSheet.create({
   },
   avatarLink: {
     paddingTop: 2,
+    minWidth: 44,
+    minHeight: 44,
+    alignItems: 'center',
   },
   avatar: {
     width: 38,
@@ -2244,17 +2258,23 @@ const styles = StyleSheet.create({
   },
   bylineRow: {
     flexDirection: 'row',
-    alignItems: 'baseline',
+    alignItems: 'center',
     alignSelf: 'flex-start',
     maxWidth: '100%',
     gap: 8,
     marginTop: 3,
+    minHeight: 24,
   },
   ownerActions: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    marginLeft: 8,
+    marginRight: -6,
+  },
+  ownerActionTouch: {
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   editButton: {
     width: 30,
@@ -2282,11 +2302,16 @@ const styles = StyleSheet.create({
     ...typography.caption,
     fontSize: 13,
   },
+  nightsInARowRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    marginTop: 2,
+  },
   nightsInARowText: {
     ...typography.caption,
+    fontFamily: fontFamily.bodySemiBold,
     color: colors.primary,
-    fontWeight: '700',
-    marginTop: 2,
   },
   imagePressable: {
     marginHorizontal: 0,
@@ -2449,13 +2474,14 @@ const styles = StyleSheet.create({
     color: colors.textMuted,
   },
   statsToggle: {
-    minHeight: 24,
+    minHeight: 44,
     alignSelf: 'flex-start',
     borderRadius: radius.pill,
     paddingRight: 0,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 3,
+    marginVertical: -10,
   },
   statsToggleText: {
     ...typography.caption,
@@ -2542,7 +2568,7 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   commentPreviewRow: {
-    minHeight: 20,
+    minHeight: 24,
     justifyContent: 'center',
   },
   commentPreviewText: {
@@ -2553,6 +2579,11 @@ const styles = StyleSheet.create({
   commentPreviewName: {
     color: colors.text,
     fontWeight: '800',
+  },
+  viewCommentsTouch: {
+    minHeight: 24,
+    justifyContent: 'center',
+    alignSelf: 'flex-start',
   },
   viewCommentsText: {
     ...typography.caption,
@@ -2575,10 +2606,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    minHeight: 30,
+    minHeight: 44,
     paddingHorizontal: 2,
     borderRadius: radius.pill,
     gap: 6,
+    minWidth: 44,
   },
   actionBtnActive: {
     backgroundColor: feedCardColors.actionActiveBackground,
@@ -2619,7 +2651,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 6,
     paddingHorizontal: 12,
-    minHeight: 32,
+    minHeight: 44,
     borderRadius: radius.pill,
     backgroundColor: colors.primary,
   },
@@ -2627,37 +2659,6 @@ const styles = StyleSheet.create({
     color: colors.background,
     fontWeight: '800',
     fontSize: 13,
-  },
-  emptyState: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 24,
-    paddingVertical: 64,
-    gap: 10,
-  },
-  emptyTitle: {
-    ...typography.h3,
-    textAlign: 'center',
-  },
-  emptyText: {
-    ...typography.bodyMuted,
-    textAlign: 'center',
-    lineHeight: 22,
-  },
-  emptyButton: {
-    marginTop: 8,
-    minHeight: 42,
-    borderRadius: 21,
-    paddingHorizontal: 18,
-    backgroundColor: colors.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  emptyButtonText: {
-    color: colors.background,
-    fontWeight: '800',
-    fontSize: 15,
   },
   modalBackdrop: {
     flex: 1,
@@ -2689,8 +2690,8 @@ const styles = StyleSheet.create({
     fontSize: 18,
   },
   modalCloseButton: {
-    width: 36,
-    height: 36,
+    width: 44,
+    height: 44,
     borderRadius: 18,
     alignItems: 'center',
     justifyContent: 'center',
@@ -2813,8 +2814,8 @@ const styles = StyleSheet.create({
     color: colors.text,
   },
   commentSendButton: {
-    width: 42,
-    height: 42,
+    width: 44,
+    height: 44,
     borderRadius: 21,
     alignItems: 'center',
     justifyContent: 'center',

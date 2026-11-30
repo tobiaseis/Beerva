@@ -829,34 +829,48 @@ export const EditSessionScreen = ({ navigation, route }: any) => {
                   <IgnoredDrinkBadge excludedFromStats={beer.excluded_from_stats} />
                 </View>
               </View>
+              {/* 44 px to tap; the 30 px circles match the live tab's stepper. */}
               <View style={styles.quantityControls}>
                 <TouchableOpacity
-                  style={[
-                    styles.quantityButton,
-                    canDecrementBeerQuantity(beer) ? null : styles.quantityButtonDisabled,
-                  ]}
+                  style={styles.touchTarget}
                   onPress={() => updateBeerQuantity(beer, -1)}
                   disabled={!canDecrementBeerQuantity(beer)}
                   accessibilityRole="button"
                   accessibilityLabel={`Remove one ${beer.beer_name}`}
                   accessibilityState={{ disabled: !canDecrementBeerQuantity(beer) }}
                 >
-                  <Minus
-                    color={canDecrementBeerQuantity(beer) ? colors.primary : colors.textMuted}
-                    size={15}
-                  />
+                  <View
+                    style={[
+                      styles.quantityButton,
+                      canDecrementBeerQuantity(beer) ? null : styles.quantityButtonDisabled,
+                    ]}
+                  >
+                    <Minus
+                      color={canDecrementBeerQuantity(beer) ? colors.primary : colors.textMuted}
+                      size={15}
+                    />
+                  </View>
                 </TouchableOpacity>
                 <TouchableOpacity
-                  style={styles.quantityButton}
+                  style={styles.touchTarget}
                   onPress={() => updateBeerQuantity(beer, 1)}
                   accessibilityRole="button"
                   accessibilityLabel={`Add one more ${beer.beer_name}`}
                 >
-                  <Plus color={colors.primary} size={15} />
+                  <View style={styles.quantityButton}>
+                    <Plus color={colors.primary} size={15} />
+                  </View>
                 </TouchableOpacity>
               </View>
-              <TouchableOpacity style={styles.removeBeerButton} onPress={() => removeBeer(beer)}>
-                <Trash2 color={colors.danger} size={17} />
+              <TouchableOpacity
+                style={styles.touchTarget}
+                onPress={() => removeBeer(beer)}
+                accessibilityRole="button"
+                accessibilityLabel={`Remove ${beer.beer_name}`}
+              >
+                <View style={styles.removeBeerButton}>
+                  <Trash2 color={colors.danger} size={17} />
+                </View>
               </TouchableOpacity>
             </View>
           ))}
@@ -1118,7 +1132,12 @@ const styles = StyleSheet.create({
   },
   quantityControls: {
     flexDirection: 'row',
-    gap: 5,
+  },
+  touchTarget: {
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   quantityButton: {
     width: 30,

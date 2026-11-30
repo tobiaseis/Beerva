@@ -2924,7 +2924,7 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   nearbyButton: {
-    minHeight: 38,
+    minHeight: 44,
     borderRadius: radius.pill,
     paddingHorizontal: 12,
     flexDirection: 'row',
@@ -3101,6 +3101,8 @@ const styles = StyleSheet.create({
     ...typography.body,
     color: '#FDE68A',
     fontWeight: '900',
+    fontSize: 19,
+    lineHeight: 22,
   },
   crawlConvertButton: {
     minHeight: 44,
@@ -3240,7 +3242,7 @@ const styles = StyleSheet.create({
   },
   backLink: {
     alignSelf: 'flex-start',
-    minHeight: 40,
+    minHeight: 44,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,

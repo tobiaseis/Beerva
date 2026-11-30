@@ -156,6 +156,7 @@ assert.equal(
   'elapsed labels should show minutes for short sessions'
 );
 
+const read = (relativePath) => fs.readFileSync(path.join(root, relativePath), 'utf8');
 const liveMateApiSource = fs.readFileSync(path.join(root, 'src/lib/liveMateSessions.ts'), 'utf8');
 assert.match(liveMateApiSource, /rpc\('get_live_mate_sessions'\)/, 'client API should fetch live mates through RPC');
 
@@ -181,9 +182,13 @@ const outNowSource = fs.readFileSync(outNowPath, 'utf8');
 
 assert.match(outNowSource, /export const OutNowStrip = \(\{ sessions, onPreviewSession, onSeeAll \}: OutNowStripProps\)/, 'strip should expose sessions, preview and see-all props');
 assert.match(outNowSource, /if \(sessions\.length === 0\) return null;/, 'strip should hide when nobody is out');
-assert.match(outNowSource, /Animated\.loop/, 'strip should keep a live pulse');
-assert.match(outNowSource, /loop\.stop\(\)/, 'strip should stop the pulse on cleanup');
-assert.match(outNowSource, /AccessibilityInfo\.isReduceMotionEnabled/, 'strip should respect reduced motion');
+// Redesign phase 7: the pulse is the shared PulseDot, also used by the live timer.
+const pulseSource = fs.readFileSync(path.join(root, 'src/components/PulseDot.tsx'), 'utf8');
+assert.match(outNowSource, /<PulseDot \/>/, 'strip should keep a live pulse');
+assert.match(pulseSource, /Animated\.loop/, 'the pulse loops');
+assert.match(pulseSource, /loop\.stop\(\)/, 'the pulse stops on cleanup');
+assert.match(pulseSource, /useReducedMotion\(\)/, 'the pulse respects reduced motion');
+assert.match(read('src/lib/useReducedMotion.ts'), /AccessibilityInfo\.isReduceMotionEnabled/, 'reduced motion comes from the device setting');
 assert.match(outNowSource, /accessibilityLabel=\{`Open live mates, \$\{formatLiveMateCount\(sessions\.length\)\}`\}/, 'See all should expose useful accessibility copy');
 assert.match(outNowSource, /getLiveMatePubName\(session\)/, 'strip should say where each mate is');
 

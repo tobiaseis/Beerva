@@ -93,7 +93,11 @@
     "test:log-redesign": "node scripts/logRedesign.test.js",
     "test:compete-redesign": "node scripts/competeRedesign.test.js",
     "test:me-redesign": "node scripts/meRedesign.test.js",
-    "test:mates-redesign": "node scripts/matesRedesign.test.js"
+    "test:mates-redesign": "node scripts/matesRedesign.test.js",
+    "test:polish-redesign": "node scripts/polishRedesign.test.js",
+    "qa:navigation": "node scripts/qa/checkNavigation.js",
+    "qa:audit": "node scripts/qa/auditScreens.js --strict",
+    "qa:screens": "node scripts/qa/captureScreens.js --extra settings"
   },
   "dependencies": {
     "@expo-google-fonts/big-shoulders-display": "^0.2.3",

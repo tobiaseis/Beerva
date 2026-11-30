@@ -4,7 +4,7 @@ import { useFocusEffect } from '@react-navigation/native';
 import { ArrowLeft, ChevronRight, Clock, Crown, Flame, MapPin } from 'lucide-react-native';
 
 import { CachedImage } from '../components/CachedImage';
-import { EmptyIllustration } from '../components/EmptyIllustration';
+import { EmptyState } from '../components/EmptyState';
 import {
   ChallengeGroupKey,
   ChallengeStanding,
@@ -517,11 +517,13 @@ export const PubLegendsScreen = ({ navigation }: any) => {
           refreshControl={<RefreshControl refreshing={refreshing || friendLoading} onRefresh={onRefresh} tintColor={colors.primary} />}
           ListHeaderComponent={renderFriendListHeader}
           ListEmptyComponent={
-            <View style={styles.emptyState}>
-              <EmptyIllustration kind="trophy" size={170} />
-              <Text style={styles.emptyTitle}>{friendErrorMessage ? 'Could not load friend leaderboards' : 'No friend data yet'}</Text>
-              <Text style={styles.emptyText}>{friendErrorMessage || 'Follow friends to start the watchlist.'}</Text>
-            </View>
+            <EmptyState
+              title={friendErrorMessage ? 'Could not load friend leaderboards' : 'No friend data yet'}
+              text={friendErrorMessage || 'Follow your mates to start the watchlist.'}
+              actions={friendErrorMessage
+                ? [{ label: 'Try again', onPress: onRefresh, primary: true }]
+                : [{ label: 'Find mates', onPress: () => navigation.navigate('People'), primary: true }]}
+            />
           }
         />
       ) : activeSegment === 'pub-legends' ? (
@@ -538,11 +540,13 @@ export const PubLegendsScreen = ({ navigation }: any) => {
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />}
           ListHeaderComponent={renderHeader}
           ListEmptyComponent={
-            <View style={styles.emptyState}>
-              <EmptyIllustration kind="trophy" size={170} />
-              <Text style={styles.emptyTitle}>{legendsErrorMessage ? 'Could not load Pub Legends' : 'No pub legends yet'}</Text>
-              <Text style={styles.emptyText}>{legendsErrorMessage || 'Published sessions with pubs will appear here.'}</Text>
-            </View>
+            <EmptyState
+              title={legendsErrorMessage ? 'Could not load Pub Legends' : 'No pub legends yet'}
+              text={legendsErrorMessage || 'Post a night at a pub and it starts here.'}
+              actions={legendsErrorMessage
+                ? [{ label: 'Try again', onPress: onRefresh, primary: true }]
+                : [{ label: 'Log a night', onPress: () => navigation.navigate('Record'), primary: true }]}
+            />
           }
         />
       ) : (
@@ -559,11 +563,13 @@ export const PubLegendsScreen = ({ navigation }: any) => {
           refreshControl={<RefreshControl refreshing={challengesLoading} onRefresh={loadChallenges} tintColor={colors.primary} />}
           ListHeaderComponent={renderHeader}
           ListEmptyComponent={
-            <View style={styles.emptyState}>
-              <EmptyIllustration kind="trophy" size={170} />
-              <Text style={styles.emptyTitle}>{challengesErrorMessage ? 'Could not load Challenges' : 'No challenges yet'}</Text>
-              <Text style={styles.emptyText}>{challengesErrorMessage || 'Official Beerva challenges will appear here.'}</Text>
-            </View>
+            <EmptyState
+              title={challengesErrorMessage ? 'Could not load challenges' : 'No challenges yet'}
+              text={challengesErrorMessage || 'Official Beerva challenges will appear here. Pub Legends runs all year.'}
+              actions={challengesErrorMessage
+                ? [{ label: 'Try again', onPress: loadChallenges, primary: true }]
+                : [{ label: 'See Pub Legends', onPress: () => setActiveSegment('pub-legends') }]}
+            />
           }
         />
       )}
@@ -606,7 +612,7 @@ const styles = StyleSheet.create({
     color: colors.textMuted,
   },
   segmentedControl: {
-    minHeight: 44,
+    minHeight: 50,
     borderRadius: radius.pill,
     backgroundColor: colors.surface,
     borderWidth: 1,
@@ -616,7 +622,7 @@ const styles = StyleSheet.create({
   },
   segmentButton: {
     flex: 1,
-    minHeight: 36,
+    minHeight: 44,
     borderRadius: radius.pill,
     alignItems: 'center',
     justifyContent: 'center',
@@ -872,7 +878,7 @@ const styles = StyleSheet.create({
   },
   backToPubsChip: {
     alignSelf: 'flex-start',
-    minHeight: 32,
+    minHeight: 44,
     borderRadius: radius.pill,
     borderWidth: 1,
     borderColor: colors.primaryBorder,
@@ -926,20 +932,5 @@ const styles = StyleSheet.create({
     minWidth: 54,
     textAlign: 'right',
     fontVariant: ['tabular-nums'],
-  },
-  emptyState: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 28,
-    gap: 12,
-  },
-  emptyTitle: {
-    ...typography.h3,
-    textAlign: 'center',
-  },
-  emptyText: {
-    ...typography.bodyMuted,
-    textAlign: 'center',
   },
 });

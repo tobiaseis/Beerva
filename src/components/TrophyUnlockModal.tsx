@@ -5,6 +5,7 @@ import { renderTrophyIcon } from './ProfileStatsPanel';
 import { colors } from '../theme/colors';
 import { typography } from '../theme/typography';
 import { radius, shadows } from '../theme/layout';
+import { useReducedMotion } from '../lib/useReducedMotion';
 
 type Props = {
   trophy: TrophyDefinition | null;
@@ -27,6 +28,7 @@ const prizeDots: Array<{ top?: number; right?: number; bottom?: number; left?: n
 ];
 
 export const TrophyUnlockModal = ({ trophy, onClose }: Props) => {
+  const reduceMotion = useReducedMotion();
   const backdropOpacity = useRef(new Animated.Value(0)).current;
   const contentScale = useRef(new Animated.Value(0.5)).current;
   const contentTranslateY = useRef(new Animated.Value(40)).current;
@@ -73,14 +75,17 @@ export const TrophyUnlockModal = ({ trophy, onClose }: Props) => {
         ]),
       ]).start();
 
-      Animated.loop(
-        Animated.timing(raysRotate, {
-          toValue: 1,
-          duration: 10000,
-          easing: Easing.linear,
-          useNativeDriver: true,
-        })
-      ).start();
+      // The rotating rays are decoration: skipped when less motion is asked for.
+      if (!reduceMotion) {
+        Animated.loop(
+          Animated.timing(raysRotate, {
+            toValue: 1,
+            duration: 10000,
+            easing: Easing.linear,
+            useNativeDriver: true,
+          })
+        ).start();
+      }
     } else {
       backdropOpacity.setValue(0);
       contentScale.setValue(0.5);
@@ -89,7 +94,7 @@ export const TrophyUnlockModal = ({ trophy, onClose }: Props) => {
       raysRotate.setValue(0);
       textOpacity.setValue(0);
     }
-  }, [trophy, backdropOpacity, contentScale, contentTranslateY, iconScale, raysRotate, textOpacity]);
+  }, [trophy, backdropOpacity, contentScale, contentTranslateY, iconScale, raysRotate, reduceMotion, textOpacity]);
 
   if (!trophy) return null;
 
@@ -148,6 +153,7 @@ export const TrophyUnlockModal = ({ trophy, onClose }: Props) => {
 };
 
 export const AllTrophiesUnlockedModal = ({ visible, onClose }: AllTrophiesUnlockedModalProps) => {
+  const reduceMotion = useReducedMotion();
   const backdropOpacity = useRef(new Animated.Value(0)).current;
   const contentScale = useRef(new Animated.Value(0.76)).current;
   const contentTranslateY = useRef(new Animated.Value(34)).current;
@@ -202,6 +208,8 @@ export const AllTrophiesUnlockedModal = ({ visible, onClose }: AllTrophiesUnlock
       }),
     ]).start();
 
+    if (reduceMotion) return undefined;
+
     const spinLoop = Animated.loop(
       Animated.timing(prizeSpin, {
         toValue: 1,
@@ -217,7 +225,7 @@ export const AllTrophiesUnlockedModal = ({ visible, onClose }: AllTrophiesUnlock
       spinLoop.stop();
       spinLoopRef.current = null;
     };
-  }, [visible, backdropOpacity, contentScale, contentTranslateY, textOpacity, prizeSpin]);
+  }, [visible, backdropOpacity, contentScale, contentTranslateY, textOpacity, prizeSpin, reduceMotion]);
 
   if (!visible) return null;
 

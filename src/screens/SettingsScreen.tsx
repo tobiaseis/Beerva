@@ -264,8 +264,8 @@ const styles = StyleSheet.create({
     fontSize: 18,
   },
   iconButton: {
-    width: 38,
-    height: 38,
+    width: 44,
+    height: 44,
     borderRadius: radius.pill,
     alignItems: 'center',
     justifyContent: 'center',
@@ -274,8 +274,8 @@ const styles = StyleSheet.create({
     borderColor: colors.borderSoft,
   },
   iconButtonPlaceholder: {
-    width: 38,
-    height: 38,
+    width: 44,
+    height: 44,
   },
   content: {
     padding: 16,
@@ -342,9 +342,9 @@ const styles = StyleSheet.create({
     marginTop: 3,
   },
   pushReminderHintClose: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: colors.card,

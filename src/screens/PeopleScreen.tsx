@@ -10,7 +10,7 @@ import { radius, spacing } from '../theme/layout';
 import { usePwaParityInsets } from '../theme/usePwaParityInsets';
 import { fontFamily, typography } from '../theme/typography';
 import { SkeletonPersonRow } from '../components/Skeleton';
-import { EmptyIllustration } from '../components/EmptyIllustration';
+import { EmptyState } from '../components/EmptyState';
 import { useFocused } from '../lib/useFocused';
 import { useLiveMateSessions } from '../lib/useLiveMateSessions';
 import { formatLiveStartedLabel, getLiveMateDisplayName, getLiveMatePubName, LiveMateSession } from '../lib/liveMateSessions';
@@ -445,10 +445,11 @@ export const PeopleScreen = ({ navigation }: any) => {
             <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />
           }
           ListEmptyComponent={
-            <View style={styles.emptyState}>
-              <EmptyIllustration kind="search" size={170} />
-              <Text style={styles.emptyText}>{emptyText}</Text>
-            </View>
+            <EmptyState
+              title={debouncedQuery ? 'No one by that name' : 'No mates yet'}
+              text={emptyText}
+              actions={[{ label: 'Invite a mate', onPress: shareInvite, primary: true }]}
+            />
           }
         />
       )}
@@ -491,6 +492,7 @@ const styles = StyleSheet.create({
     fontSize: 16,
     paddingVertical: 10,
     marginLeft: 10,
+    minHeight: 44,
   },
   listContent: {
     padding: 14,
@@ -573,7 +575,7 @@ const styles = StyleSheet.create({
     marginTop: 1,
   },
   followButton: {
-    minHeight: 40,
+    minHeight: 44,
     borderRadius: radius.pill,
     paddingHorizontal: 14,
     backgroundColor: colors.primarySoft,
@@ -595,17 +597,5 @@ const styles = StyleSheet.create({
   },
   followingButtonText: {
     color: colors.text,
-  },
-  emptyState: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 30,
-    gap: 12,
-  },
-  emptyText: {
-    ...typography.bodyMuted,
-    textAlign: 'center',
-    lineHeight: 22,
   },
 });
