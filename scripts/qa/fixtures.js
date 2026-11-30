@@ -1,0 +1,135 @@
+// Fixture data for the screenshot harness. Plain objects shaped like the
+// Supabase REST/RPC responses the app reads. Nothing here is real user data.
+
+const ME = '00000000-0000-4000-8000-000000000001';
+const MADS = '00000000-0000-4000-8000-00000000000a';
+const SOFIE = '00000000-0000-4000-8000-00000000000b';
+const JONAS = '00000000-0000-4000-8000-00000000000c';
+
+const minutesAgo = (minutes) => new Date(Date.now() - minutes * 60000).toISOString();
+
+const profiles = {
+  [ME]: { id: ME, username: 'tobi', avatar_url: null, updated_at: '2026-01-10T00:00:00Z', engagement_pushes_enabled: true, is_admin: false },
+  [MADS]: { id: MADS, username: 'mads', avatar_url: null, updated_at: '2026-02-01T00:00:00Z' },
+  [SOFIE]: { id: SOFIE, username: 'sofie', avatar_url: null, updated_at: '2026-03-01T00:00:00Z' },
+  [JONAS]: { id: JONAS, username: 'jonas_with_a_long_name', avatar_url: null, updated_at: '2026-03-04T00:00:00Z' },
+};
+
+const session = (id, userId, pubName, minutes, extra = {}) => ({
+  id,
+  user_id: userId,
+  pub_id: null,
+  pub_name: pubName,
+  beer_name: 'Pilsner',
+  volume: '50cl',
+  quantity: 2,
+  abv: 4.6,
+  comment: extra.comment ?? null,
+  image_url: null,
+  status: 'published',
+  started_at: minutesAgo(minutes + 150),
+  ended_at: minutesAgo(minutes),
+  published_at: minutesAgo(minutes),
+  edited_at: null,
+  hangover_score: null,
+  created_at: minutesAgo(minutes + 150),
+  hide_from_feed: false,
+});
+
+const feedSessions = [
+  session('10000000-0000-4000-8000-000000000001', MADS, 'Kroen', 40, { comment: 'Julefrokost round one 🎄' }),
+  session('10000000-0000-4000-8000-000000000002', ME, 'Bodega', 300),
+  session('10000000-0000-4000-8000-000000000003', SOFIE, 'Det Lille Apotek', 1500),
+  session('10000000-0000-4000-8000-000000000004', JONAS, 'Charlie Scott\'s', 2900),
+];
+
+const detailRow = (row) => ({
+  session_id: row.id,
+  author_username: profiles[row.user_id].username,
+  author_avatar_url: null,
+  cheers_count: row.user_id === ME ? 2 : 1,
+  cheers: [{ user_id: SOFIE, username: 'sofie', avatar_url: null, created_at: minutesAgo(20) }],
+  beers: [
+    { id: `${row.id}-1`, session_id: row.id, beer_name: 'Pilsner', volume: '50cl', quantity: 2, abv: 4.6, note: null, consumed_at: row.started_at, created_at: row.started_at },
+    { id: `${row.id}-2`, session_id: row.id, beer_name: 'Gammel Dansk', volume: '2cl', quantity: 1, abv: 38, note: null, consumed_at: row.started_at, created_at: row.started_at },
+  ],
+  comments: row.user_id === MADS
+    ? [{ id: `${row.id}-c1`, session_id: row.id, user_id: SOFIE, body: 'Save me a seat!', created_at: minutesAgo(30), updated_at: null, username: 'sofie', avatar_url: null }]
+    : [],
+  photos: [],
+  units: 4.9,
+  author_current_streak: row.user_id === MADS ? 3 : 0,
+});
+
+const challenge = {
+  id: '99999999-0000-4000-8000-000000000001',
+  slug: 'julefrokost-season-2026',
+  title: 'Julefrokost Season 2026',
+  description: 'Every julefrokost, Christmas party and New Year\'s Eve counts. Most units wins.',
+  metric_type: 'alcohol_units',
+  challenge_type: 'leaderboard',
+  target_value: null,
+  starts_at: '2026-11-27T05:00:00Z',
+  ends_at: '2027-01-01T05:00:00Z',
+  join_closes_at: '2027-01-01T05:00:00Z',
+  joined_at: '2026-11-27T08:00:00Z',
+  entrants_count: 3,
+  current_user_rank: 2,
+  current_user_progress: 33.8,
+};
+const leaderboard = [
+  { rank: 1, user_id: MADS, username: 'mads', avatar_url: null, progress_value: 41.3, completed: false, nights_out: 3 },
+  { rank: 2, user_id: ME, username: 'tobi', avatar_url: null, progress_value: 33.8, completed: false, nights_out: 6 },
+  { rank: 3, user_id: SOFIE, username: 'sofie', avatar_url: null, progress_value: 12.1, completed: false, nights_out: 1 },
+];
+
+const recap = {
+  week_start: '2026-11-23', week_end: '2026-11-29', is_current_week: true,
+  nights_out: 3, units: 18.4, drinks: 9, posts: 2, pubs: 3, top_pub: 'Kroen', seen_by: 12,
+  cheers: 7, comments: 2, best_run: 2, weekly_streak: 5, mates_out: 3,
+  challenges: [{ slug: challenge.slug, title: challenge.title, metric_type: 'alcohol_units', challenge_type: 'leaderboard', rank: 2, progress_value: 33.8, entrants: 3 }],
+  mates: [
+    { user_id: MADS, username: 'mads', avatar_url: null, nights_out: 3 },
+    { user_id: SOFIE, username: 'sofie', avatar_url: null, nights_out: 1 },
+  ],
+};
+
+const notifications = [
+  { id: 'n1', user_id: ME, actor_id: SOFIE, type: 'cheer', reference_id: feedSessions[1].id, read: false, created_at: minutesAgo(25), metadata: { target_type: 'session' } },
+  { id: 'n2', user_id: ME, actor_id: ME, type: 'weekly_recap', reference_id: null, read: false, created_at: minutesAgo(60), metadata: { week_start: '2026-11-23', nights_out: 3, seen_by: 12, mates_out: 3 } },
+  { id: 'n3', user_id: ME, actor_id: MADS, type: 'follow', reference_id: null, read: true, created_at: minutesAgo(3000), metadata: {} },
+];
+
+const rpc = {
+  get_session_feed_details: (body) => feedSessions.filter((row) => (body?.session_ids || []).includes(row.id)).map(detailRow),
+  get_weekly_streaks: (body) => (body?.user_ids || []).map((id) => ({ user_id: id, weekly_streak: { [ME]: 5, [MADS]: 14 }[id] || 0, active_this_week: id !== ME, nights_this_week: id === ME ? 0 : 1 })),
+  get_session_night_runs: () => [{ session_id: feedSessions[0].id, nights_in_a_row: 3 }],
+  get_my_post_view_counts: (body) => ((body?.session_ids || []).includes(feedSessions[1].id) ? [{ target_type: 'session', target_id: feedSessions[1].id, views_count: 4 }] : []),
+  get_official_challenges: () => [challenge],
+  get_challenge_detail: () => ({ ...challenge, leaderboard, leaderboards: { local: { entrants_count: 3, current_user_rank: 2, leaderboard }, global: { entrants_count: 3, current_user_rank: 2, leaderboard } } }),
+  get_weekly_recap: () => recap,
+  get_live_mate_sessions: () => [],
+  get_profile_stats: () => [{ total_pints: 42.5, unique_pubs: 11, avg_abv: 5.1, max_session_pints: 6.2, current_streak: 0 }],
+};
+
+const tables = {
+  profiles: (params) => {
+    const id = (params.get('id') || '').replace(/^eq\./, '');
+    if (id && profiles[id]) return [profiles[id]];
+    const ids = (params.get('id') || '').match(/^in\.\((.*)\)$/);
+    if (ids) return ids[1].split(',').map((value) => profiles[value.replace(/"/g, '')]).filter(Boolean);
+    return Object.values(profiles);
+  },
+  follows: () => [MADS, SOFIE, JONAS].map((id) => ({ follower_id: ME, following_id: id })),
+  sessions: (params) => {
+    const id = (params.get('id') || '').replace(/^eq\./, '');
+    if (id) return feedSessions.filter((row) => row.id === id);
+    if (params.get('hide_from_feed') === 'eq.false') return Number(params.get('offset') || 0) === 0 ? feedSessions : [];
+    if (params.get('status') === 'eq.active') return [];
+    const userId = (params.get('user_id') || '').replace(/^eq\./, '');
+    return userId ? feedSessions.filter((row) => row.user_id === userId) : [];
+  },
+  notifications: () => notifications,
+};
+
+module.exports = { ME, profiles, feedSessions, challenge, rpc, tables };
