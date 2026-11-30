@@ -5,6 +5,10 @@ const ME = '00000000-0000-4000-8000-000000000001';
 const MADS = '00000000-0000-4000-8000-00000000000a';
 const SOFIE = '00000000-0000-4000-8000-00000000000b';
 const JONAS = '00000000-0000-4000-8000-00000000000c';
+const KARL = '00000000-0000-4000-8000-00000000000d'; // follows tobi, not followed back
+const LENA = '00000000-0000-4000-8000-00000000000e'; // suggested: followed by two of tobi's mates
+const OSKAR = '00000000-0000-4000-8000-00000000000f'; // suggested: drinks at Kroen
+const NINA = '00000000-0000-4000-8000-000000000010'; // on Beerva, no connection: More people
 
 const minutesAgo = (minutes) => new Date(Date.now() - minutes * 60000).toISOString();
 
@@ -13,6 +17,10 @@ const profiles = {
   [MADS]: { id: MADS, username: 'mads', avatar_url: null, updated_at: '2026-02-01T00:00:00Z' },
   [SOFIE]: { id: SOFIE, username: 'sofie', avatar_url: null, updated_at: '2026-03-01T00:00:00Z' },
   [JONAS]: { id: JONAS, username: 'jonas_with_a_long_name', avatar_url: null, updated_at: '2026-03-04T00:00:00Z' },
+  [KARL]: { id: KARL, username: 'karl', avatar_url: null, updated_at: '2026-04-01T00:00:00Z' },
+  [LENA]: { id: LENA, username: 'lena', avatar_url: null, updated_at: '2026-04-02T00:00:00Z' },
+  [OSKAR]: { id: OSKAR, username: 'oskar', avatar_url: null, updated_at: '2026-04-03T00:00:00Z' },
+  [NINA]: { id: NINA, username: 'nina', avatar_url: null, updated_at: '2026-04-04T00:00:00Z' },
 };
 
 const session = (id, userId, pubName, minutes, extra = {}) => ({
@@ -170,6 +178,10 @@ const rpc = {
     { pub_key: 'pub-apotek', pub_id: null, pub_name: 'Det Lille Apotek', city: 'Aalborg', address: null, session_count: 1, unique_drinker_count: 1, top_true_pints: 2.0, champion_user_id: SOFIE, champion_username: 'sofie', champion_session_id: null, champion_at: null },
   ],
   // Up one place among mates since Monday, six nights out.
+  get_mate_suggestions: () => [
+    { user_id: LENA, username: 'lena', avatar_url: null, reason: 'mates_follow', mutual_count: 2, shared_pub: null },
+    { user_id: OSKAR, username: 'oskar', avatar_url: null, reason: 'same_pubs', mutual_count: 0, shared_pub: 'Kroen' },
+  ],
   get_challenge_standings: () => [
     { challenge_id: challenge.id, current_rank: 2, week_start_rank: 3, rank_movement: 1, nights_out: 6 },
     { challenge_id: finishedChallenge.id, current_rank: 3, week_start_rank: 3, rank_movement: 0, nights_out: 4 },
@@ -190,7 +202,7 @@ const tables = {
   },
   follows: (params) => (params.get('following_id') === `eq.${ME}`
     // mads and sofie follow back, so they count as mates.
-    ? [MADS, SOFIE].map((id) => ({ follower_id: id, following_id: ME }))
+    ? [MADS, SOFIE, KARL].map((id) => ({ follower_id: id, following_id: ME }))
     : [MADS, SOFIE, JONAS].map((id) => ({ follower_id: ME, following_id: id }))),
   sessions: (params) => {
     if ((params.get('pub_crawl_id') || '').startsWith('in.')) return crawlStops;

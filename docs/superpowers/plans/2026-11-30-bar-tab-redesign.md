@@ -301,3 +301,17 @@ Phase 0: build the six mockups and approve the direction, font and palette. Then
 - Me: the "This week" receipt (nights, units, seen by) opens the recap and replaces the "See your week →" link. Highlights are three sentences (best night, longest run, different pubs) instead of emoji tiles. "All time" is a ledger of true pints, units and average ABV instead of four tiles. Every number still opens its details.
 - The trophy cabinet shows beer mats: earned ones printed on paper, locked ones blank with the requirement underneath. "Recent nights" no longer uses a "·" meta line.
 - UserProfile shares the stats panel, so it gets Highlights, All time and the mats too.
+
+**Phase 6b (Mates and profiles), built on the redesign branch**
+- New migration `20261201140000_add_mate_suggestions.sql`:
+  - `get_mate_suggestions` suggests people the mates you follow also follow first, ranked by how many of them, then people who posted from your pubs in the last 180 days.
+  - It never suggests you, people you follow, or people who already follow you. It runs with the caller's rights over data every signed-in user can already read, and anon is refused.
+  - Verified on PGlite (`scripts/sql/mateSuggestions.check.mjs`).
+- Mates: search on top, then an "Invite a mate" card. Invites use the share sheet; browsers without one copy the link, and as a last resort the link is shown. Cancelling the share sheet does nothing. Below that:
+  - Out now
+  - Suggested for you, with the reason ("Followed by 2 of your mates", "Also drinks at Kroen")
+  - Follows you, with Follow back
+  - Following (N), marking mutual follows as Mates
+  - More people (the existing browse list)
+  - A search shows only results. Follow buttons are soft brass so a full screen stays within the brass budget.
+- Other people's profiles share the Me stats panel and drop the "·" meta line.

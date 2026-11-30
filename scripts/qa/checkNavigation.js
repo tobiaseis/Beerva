@@ -510,6 +510,38 @@ const visible = async (page, text) => {
       assert.deepEqual(errors, []);
       await context.close();
     }
+
+    // 19. Mates: out now, suggestions, follow back, following, invite; a search shows only results.
+    {
+      const { context, page, errors, mutations, dialogs } = await openContext(browser);
+      await page.goto(`${base}/mates`);
+      for (const title of ['Out now', 'Suggested for you', 'Follows you', 'More people']) {
+        await page.getByRole('heading', { name: title, exact: true }).waitFor({ state: 'attached', timeout: 20000 });
+      }
+      await page.getByRole('heading', { name: /^Following \(\d+\)$/ }).waitFor({ state: 'attached', timeout: 5000 });
+      await page.getByText('Followed by 2 of your mates', { exact: true }).waitFor({ timeout: 5000 });
+      await page.getByLabel("Open nina's profile").waitFor({ state: 'attached', timeout: 5000 });
+      assert.equal(await page.getByLabel("Open tobi's profile").count(), 0, 'you are never listed as your own mate');
+      await page.getByText('Also drinks at Kroen', { exact: true }).waitFor({ state: 'attached', timeout: 5000 });
+      await page.getByLabel('mads is out at Kroen. Open their profile').waitFor({ timeout: 5000 });
+      await page.getByLabel('Follow back karl').click();
+      for (let attempt = 0; attempt < 20 && !mutations.some((m) => m.table === 'follows' && m.method === 'POST'); attempt += 1) await page.waitForTimeout(150);
+      const followed = mutations.find((m) => m.table === 'follows' && m.method === 'POST');
+      assert.equal(followed && followed.body.following_id, '00000000-0000-4000-8000-00000000000d', 'Follow back follows that person');
+      await page.getByLabel('Invite a mate to Beerva').click();
+      for (let attempt = 0; attempt < 20 && dialogs.length === 0; attempt += 1) await page.waitForTimeout(150);
+      assert.ok(dialogs.some((message) => /beerva\.vercel\.app|Invite copied/.test(message)), `the invite link is shared or copied: ${JSON.stringify(dialogs)}`);
+      ok('Mates shows out now, suggestions with reasons, follow back, following and more people; invite shares a link');
+
+      await page.getByPlaceholder('Search users').fill('sof');
+      // The search is debounced, so wait for the sections to give way to results.
+      await page.getByRole('heading', { name: 'Suggested for you', exact: true }).waitFor({ state: 'detached', timeout: 10000 });
+      await page.getByLabel("Open sofie's profile").waitFor({ timeout: 10000 });
+      assert.equal(await page.getByRole('heading').count(), 0, 'a search shows only results, no sections');
+      ok('searching Mates shows just the matching people');
+      assert.deepEqual(errors, []);
+      await context.close();
+    }
   } finally {
     await browser.close();
     server.kill();

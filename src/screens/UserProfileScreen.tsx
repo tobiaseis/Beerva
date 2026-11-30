@@ -1,5 +1,5 @@
 import React, { useCallback, useState } from 'react';
-import { ActivityIndicator, Alert, Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Alert, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { ArrowLeft, Beer, CalendarDays, MapPin, UserCheck, UserPlus } from 'lucide-react-native';
 
@@ -479,7 +479,7 @@ export const UserProfileScreen = ({ navigation, route }: any) => {
 
       <View style={styles.recentSection}>
         <View style={styles.sectionHeader}>
-          <Text style={styles.sectionTitle}>Recent Beers</Text>
+          <Text style={styles.sectionTitle}>Recent nights</Text>
           <Text style={styles.sectionMeta}>{sessionCount}</Text>
         </View>
 
@@ -534,7 +534,8 @@ export const UserProfileScreen = ({ navigation, route }: any) => {
                 </TouchableOpacity>
                 <View style={styles.sessionMetaRow}>
                   <CalendarDays color={colors.textMuted} size={13} />
-                  <Text style={styles.sessionMetaText}>{getTimeAgo(session.created_at)} · {formatPints(session)} true pints</Text>
+                  <Text style={styles.sessionMetaText}>{getTimeAgo(session.created_at)}</Text>
+                  <Text style={styles.sessionMetaText}>{formatPints(session)} true pints</Text>
                 </View>
               </View>
             </View>
