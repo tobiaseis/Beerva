@@ -11,16 +11,22 @@ import {
   ChallengeDetail,
   ChallengeLeaderboardEntry,
   ChallengeLeaderboardScope,
+  ChallengeStanding,
   formatChallengeProgress,
   formatChallengeRank,
+  formatNightsOut,
+  getChallengeMetricTitle,
   getChallengePreJoinCopy,
   getLeaderboardEntryMeta,
 } from '../lib/challenges';
-import { fetchChallengeDetail, joinChallenge } from '../lib/challengesApi';
+import { fetchChallengeDetail, fetchChallengeStandings, joinChallenge } from '../lib/challengesApi';
+import { getCurrentUserId } from '../lib/authSession';
+import { MovementChip } from '../components/compete/MovementChip';
+import { TapHandle } from '../components/compete/TapHandle';
 import { colors } from '../theme/colors';
 import { radius, shadows, spacing } from '../theme/layout';
 import { usePwaParityInsets } from '../theme/usePwaParityInsets';
-import { typography } from '../theme/typography';
+import { fontFamily, typography } from '../theme/typography';
 
 type ChallengeDetailRouteParams = {
   challengeSlug?: string;
@@ -46,12 +52,32 @@ export const ChallengeDetailScreen = ({ navigation, route }: any) => {
   const [refreshing, setRefreshing] = useState(false);
   const [joining, setJoining] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [currentUserId, setCurrentUserId] = useState<string | null>(null);
+  const [standings, setStandings] = useState<Map<string, ChallengeStanding>>(() => new Map());
   const requestIdRef = useRef(0);
   const hasLoadedOnce = useRef(false);
   const challengeRef = useRef<ChallengeDetail | null>(null);
   const requestInFlightRef = useRef(false);
 
   const activeLeaderboard = challenge?.leaderboards[leaderboardScope] || null;
+  const standing = challenge ? standings.get(challenge.id) || null : null;
+  const isLeaderboard = challenge?.challengeType === CHALLENGE_TYPE.LEADERBOARD;
+
+  useEffect(() => {
+    let cancelled = false;
+    getCurrentUserId().then((userId) => {
+      if (!cancelled) setCurrentUserId(userId);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Movement since Monday and your nights out. Optional detail: an empty map
+  // when unavailable, and not part of the 20-second leaderboard poll.
+  const loadStandings = useCallback(async () => {
+    setStandings(await fetchChallengeStandings());
+  }, []);
 
   useEffect(() => {
     setLeaderboardScope(CHALLENGE_LEADERBOARD_SCOPE.LOCAL);
@@ -106,6 +132,7 @@ export const ChallengeDetailScreen = ({ navigation, route }: any) => {
   useFocusEffect(
     useCallback(() => {
       loadChallenge();
+      loadStandings();
 
       const refreshInterval = setInterval(() => {
         const currentChallenge = challengeRef.current;
@@ -122,13 +149,14 @@ export const ChallengeDetailScreen = ({ navigation, route }: any) => {
         requestInFlightRef.current = false;
         clearInterval(refreshInterval);
       };
-    }, [loadChallenge])
+    }, [loadChallenge, loadStandings])
   );
 
   const onRefresh = useCallback(() => {
     setRefreshing(true);
     loadChallenge();
-  }, [loadChallenge]);
+    loadStandings();
+  }, [loadChallenge, loadStandings]);
 
   const handleJoin = useCallback(async () => {
     if (!challenge || joining || challenge.joined || !challenge.joinOpen) return;
@@ -146,25 +174,49 @@ export const ChallengeDetailScreen = ({ navigation, route }: any) => {
     }
   }, [challenge, joining, loadChallenge]);
 
-  const renderLeader = useCallback(({ item }: { item: ChallengeLeaderboardEntry }) => (
-    <View style={styles.leaderRow}>
-      <Text style={styles.rankText}>{formatChallengeRank(item.rank)}</Text>
-      <CachedImage
-        uri={item.avatarUrl}
-        fallbackUri={`https://i.pravatar.cc/150?u=${item.userId}`}
-        style={styles.avatar}
-        recyclingKey={`challenge-${item.userId}-${item.avatarUrl || 'fallback'}`}
-        accessibilityLabel={`${item.username || 'Beer Lover'} avatar`}
-      />
-      <View style={styles.leaderCopy}>
-        <Text style={styles.leaderName} numberOfLines={1}>{item.username || 'Beer Lover'}</Text>
-        <Text style={styles.leaderMeta}>{getLeaderboardEntryMeta(item, challenge || { challengeType: 'target' })}</Text>
+  // One line of the tab sheet: rank, mate, nights out, total. First place gets
+  // the brass tap handle; your own line is highlighted.
+  const renderLeader = useCallback(({ item }: { item: ChallengeLeaderboardEntry }) => {
+    const name = item.username || 'Beer Lover';
+    const isYou = Boolean(currentUserId) && item.userId === currentUserId;
+    const meta = getLeaderboardEntryMeta(item, challenge || { challengeType: 'target' });
+    const progress = formatChallengeProgress(item.progressValue, challenge?.targetValue, challenge?.challengeType, challenge?.metricType);
+    const total = challenge?.challengeType === CHALLENGE_TYPE.LEADERBOARD ? item.progressValue.toFixed(1) : progress;
+
+    return (
+      <View
+        style={[styles.sheetRow, isYou ? styles.sheetRowYou : null]}
+        accessible
+        accessibilityLabel={`${formatChallengeRank(item.rank)}, ${name}${isYou ? ', you' : ''}, ${meta}, ${progress}`}
+      >
+        <View style={styles.rankCell}>
+          {item.rank === 1 ? <TapHandle size={14} /> : null}
+          <Text style={[styles.rankText, item.rank === 1 ? styles.rankTextFirst : null]}>{item.rank}</Text>
+        </View>
+        <View style={styles.nameCell}>
+          <CachedImage
+            uri={item.avatarUrl}
+            fallbackUri={`https://i.pravatar.cc/150?u=${item.userId}`}
+            style={styles.avatar}
+            recyclingKey={`challenge-${item.userId}-${item.avatarUrl || 'fallback'}`}
+            accessibilityLabel={`${name} avatar`}
+          />
+          <Text style={[styles.leaderName, isYou ? styles.leaderNameYou : null]} numberOfLines={1}>{name}</Text>
+          {isYou ? <Text style={styles.youTag}>You</Text> : null}
+        </View>
+        <Text style={styles.nightsCell}>
+          {typeof item.nightsOut === 'number' ? item.nightsOut : '-'}
+        </Text>
+        <Text style={[styles.totalCell, challenge?.challengeType === CHALLENGE_TYPE.LEADERBOARD ? null : styles.totalCellWide]} numberOfLines={1}>
+          {total}
+        </Text>
       </View>
-      <Text style={styles.progressText}>
-        {formatChallengeProgress(item.progressValue, challenge?.targetValue, challenge?.challengeType, challenge?.metricType)}
-      </Text>
-    </View>
-  ), [challenge]);
+    );
+  }, [challenge, currentUserId]);
+
+  const renderSheetFooter = useCallback(() => (
+    activeLeaderboard?.entries.length ? <View style={styles.sheetFooter} /> : null
+  ), [activeLeaderboard]);
 
   const renderHeader = useCallback(() => (
     <View style={styles.headerBlock}>
@@ -194,20 +246,20 @@ export const ChallengeDetailScreen = ({ navigation, route }: any) => {
           </View>
 
           {challenge.joined ? (
-            <View style={styles.summaryRow}>
-              <View style={styles.summaryPill}>
-                <Text style={styles.summaryLabel}>{challenge.challengeType === 'leaderboard' ? 'Your total' : 'Your progress'}</Text>
-                <Text style={styles.summaryValue}>
-                  {formatChallengeProgress(challenge.currentUserProgress, challenge.targetValue, challenge.challengeType, challenge.metricType)}
+            <View style={styles.standingBlock}>
+              <View style={styles.standingRankBlock}>
+                <Text style={styles.standingRank}>{formatChallengeRank(activeLeaderboard?.currentUserRank)}</Text>
+                <Text style={styles.standingOf}>
+                  of {activeLeaderboard?.entrantsCount ?? 0} {leaderboardScope === CHALLENGE_LEADERBOARD_SCOPE.LOCAL ? 'mates' : 'in total'}
                 </Text>
               </View>
-              <View style={styles.summaryPill}>
-                <Text style={styles.summaryLabel}>Rank</Text>
-                <Text style={styles.summaryValue}>{formatChallengeRank(activeLeaderboard?.currentUserRank)}</Text>
-              </View>
-              <View style={styles.summaryPill}>
-                <Text style={styles.summaryLabel}>Entered</Text>
-                <Text style={styles.summaryValue}>{activeLeaderboard?.entrantsCount ?? 0}</Text>
+              <View style={styles.standingText}>
+                <Text style={styles.standingLabel}>{challenge.challengeType === 'leaderboard' ? 'Your total' : 'Your progress'}</Text>
+                <Text style={styles.standingTotal}>
+                  {formatChallengeProgress(challenge.currentUserProgress, challenge.targetValue, challenge.challengeType, challenge.metricType)}
+                </Text>
+                {standing ? <Text style={styles.standingNights}>{formatNightsOut(standing.nightsOut)}</Text> : null}
+                {leaderboardScope === CHALLENGE_LEADERBOARD_SCOPE.LOCAL ? <MovementChip movement={standing?.rankMovement} /> : null}
               </View>
             </View>
           ) : challenge.joinOpen ? (
@@ -273,12 +325,22 @@ export const ChallengeDetailScreen = ({ navigation, route }: any) => {
             <Users color={colors.primary} size={18} />
             <Text style={styles.leaderboardTitle}>Leaderboard</Text>
           </View>
+          {activeLeaderboard?.entries.length ? (
+            <View style={styles.sheetHeader}>
+              <Text style={[styles.sheetHeaderText, styles.rankCellHeader]}>#</Text>
+              <Text style={[styles.sheetHeaderText, styles.nameCellHeader]}>Mate</Text>
+              <Text style={[styles.sheetHeaderText, styles.nightsColumn]}>Nights</Text>
+              <Text style={[styles.sheetHeaderText, styles.totalColumn, isLeaderboard ? null : styles.totalColumnWide]}>
+                {isLeaderboard ? getChallengeMetricTitle(challenge.metricType) : 'Progress'}
+              </Text>
+            </View>
+          ) : null}
         </>
       ) : null}
 
       {errorMessage ? <Text style={styles.errorText}>{errorMessage}</Text> : null}
     </View>
-  ), [activeLeaderboard, challenge, errorMessage, handleJoin, joining, leaderboardScope, navigation]);
+  ), [activeLeaderboard, challenge, errorMessage, handleJoin, isLeaderboard, joining, leaderboardScope, navigation, standing]);
 
   const emptyTitle = errorMessage
     ? 'Could not load leaderboard'
@@ -314,6 +376,7 @@ export const ChallengeDetailScreen = ({ navigation, route }: any) => {
         contentContainerStyle={[styles.content, !activeLeaderboard?.entries.length ? styles.emptyContent : null]}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />}
         ListHeaderComponent={renderHeader}
+        ListFooterComponent={renderSheetFooter}
         ListEmptyComponent={
           <View style={styles.emptyState}>
             <Text style={styles.emptyTitle}>{emptyTitle}</Text>
@@ -340,7 +403,6 @@ const styles = StyleSheet.create({
     paddingTop: 0,
     paddingHorizontal: 16,
     paddingBottom: 110,
-    gap: spacing.sm,
     backgroundColor: colors.background,
   },
   emptyContent: {
@@ -379,12 +441,6 @@ const styles = StyleSheet.create({
   hero: {
     flexDirection: 'row',
     gap: 12,
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    borderColor: colors.borderSoft,
-    backgroundColor: colors.card,
-    padding: 14,
-    ...shadows.card,
   },
   heroIcon: {
     width: 42,
@@ -392,7 +448,7 @@ const styles = StyleSheet.create({
     borderRadius: 21,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: colors.primary,
+    backgroundColor: colors.primarySoft,
   },
   heroCopy: {
     flex: 1,
@@ -400,15 +456,11 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   title: {
-    ...typography.h2,
+    ...typography.h1,
     color: colors.text,
   },
   description: {
     ...typography.bodyMuted,
-  },
-  summaryRow: {
-    flexDirection: 'row',
-    gap: 8,
   },
   summaryPill: {
     flex: 1,
@@ -511,59 +563,184 @@ const styles = StyleSheet.create({
   leaderboardScopeTextActive: {
     color: colors.primary,
   },
+  standingBlock: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 18,
+    padding: 16,
+    borderRadius: radius.xl,
+    backgroundColor: colors.card,
+  },
+  standingRankBlock: {
+    minWidth: 80,
+  },
+  standingRank: {
+    fontFamily: fontFamily.displayNumber,
+    fontWeight: '400',
+    fontSize: 52,
+    lineHeight: 54,
+    color: colors.primary,
+    fontVariant: ['tabular-nums'],
+  },
+  standingOf: {
+    ...typography.caption,
+    fontSize: 13,
+  },
+  standingText: {
+    flex: 1,
+    minWidth: 0,
+    gap: 2,
+  },
+  standingLabel: {
+    ...typography.caption,
+    fontSize: 13,
+  },
+  standingTotal: {
+    ...typography.h2,
+    fontSize: 24,
+    lineHeight: 28,
+  },
+  standingNights: {
+    ...typography.caption,
+    color: colors.text,
+  },
   leaderboardHeading: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 7,
   },
   leaderboardTitle: {
-    ...typography.h3,
+    ...typography.h2,
+    fontSize: 22,
+    lineHeight: 26,
   },
   errorText: {
     ...typography.caption,
     color: colors.danger,
   },
-  leaderRow: {
-    minHeight: 64,
-    borderRadius: radius.lg,
+  // The leaderboard is one table: a header row, the lines, a rounded foot.
+  sheetHeader: {
+    marginTop: 4,
+    minHeight: 40,
+    paddingHorizontal: 12,
+    borderTopLeftRadius: radius.xl,
+    borderTopRightRadius: radius.xl,
     backgroundColor: colors.card,
-    borderWidth: 1,
-    borderColor: colors.borderSoft,
-    padding: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.borderSoft,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    ...shadows.card,
   },
-  rankText: {
-    width: 38,
-    ...typography.h3,
-    color: colors.primary,
-    fontVariant: ['tabular-nums'],
+  sheetHeaderText: {
+    ...typography.caption,
+    fontFamily: fontFamily.bodySemiBold,
+    fontSize: 13,
+    color: colors.textMuted,
   },
-  avatar: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    backgroundColor: colors.surface,
+  sheetRow: {
+    minHeight: 56,
+    paddingHorizontal: 12,
+    backgroundColor: colors.card,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.borderSoft,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
   },
-  leaderCopy: {
+  sheetRowYou: {
+    backgroundColor: colors.primarySoft,
+  },
+  sheetFooter: {
+    height: 14,
+    borderBottomLeftRadius: radius.xl,
+    borderBottomRightRadius: radius.xl,
+    backgroundColor: colors.card,
+    marginBottom: 16,
+  },
+  rankCell: {
+    width: 34,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 3,
+  },
+  rankCellHeader: {
+    width: 34,
+    textAlign: 'center',
+  },
+  // Header cells share the data columns' widths but keep the header type.
+  nightsColumn: {
+    width: 52,
+    textAlign: 'right',
+  },
+  totalColumn: {
+    width: 64,
+    textAlign: 'right',
+  },
+  totalColumnWide: {
+    width: 96,
+  },
+  nameCell: {
     flex: 1,
     minWidth: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  nameCellHeader: {
+    flex: 1,
+  },
+  nightsCell: {
+    width: 52,
+    textAlign: 'right',
+    ...typography.body,
+    fontVariant: ['tabular-nums'],
+  },
+  totalCell: {
+    width: 64,
+    textAlign: 'right',
+    fontFamily: fontFamily.displayNumber,
+    fontWeight: '400',
+    fontSize: 20,
+    lineHeight: 24,
+    color: colors.text,
+    fontVariant: ['tabular-nums'],
+  },
+  totalCellWide: {
+    width: 96,
+    fontSize: 16,
+  },
+  youTag: {
+    ...typography.caption,
+    fontFamily: fontFamily.bodySemiBold,
+    fontSize: 12,
+    lineHeight: 16,
+    color: colors.primary,
+  },
+  rankText: {
+    fontFamily: fontFamily.displayNumber,
+    fontWeight: '400',
+    fontSize: 20,
+    lineHeight: 22,
+    color: colors.textMuted,
+    fontVariant: ['tabular-nums'],
+  },
+  rankTextFirst: {
+    color: colors.primary,
+  },
+  avatar: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: colors.surface,
   },
   leaderName: {
     ...typography.body,
-    fontWeight: '800',
+    flexShrink: 1,
   },
-  leaderMeta: {
-    ...typography.tiny,
-    color: colors.textMuted,
-  },
-  progressText: {
-    ...typography.caption,
-    color: colors.text,
-    fontWeight: '800',
-    fontVariant: ['tabular-nums'],
+  leaderNameYou: {
+    fontFamily: fontFamily.bodySemiBold,
   },
   emptyState: {
     alignItems: 'center',

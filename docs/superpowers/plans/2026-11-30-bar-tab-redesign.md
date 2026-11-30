@@ -283,3 +283,14 @@ Phase 0: build the six mockups and approve the direction, font and palette. Then
 - Pop-ups that repeated what the screen already showed ("Session started", "Posted", "Crawl Finished", "Pub Crawl Started") are gone. Errors still alert.
 - New modules: `src/screens/log/` (LiveNightHeader, QuickAddDrinks, NightTab, PubChipRow), `src/lib/logNight.ts` (pure rules, tested), `src/lib/logHistoryApi.ts` and `src/lib/useLogHistory.ts`. `RecordScreen.tsx` keeps the state and every handler (start, drinks, chug, photos, crawl, publish). Moving those into a `useActiveSession` hook is deferred, for the same reason as the Feed split: about 20 source tests read that file.
 - Not built: post visibility in the publish step. The app has no per-post visibility setting today, and adding one needs a backend decision.
+
+**Phase 5 (Compete), built on the redesign branch**
+- New migration `20261201120000_add_challenge_standings.sql`:
+  - `get_challenge_leaderboard_as_of` mirrors the live leaderboard with a cutoff: only drinks before the cutoff count, and only people who had joined by then are ranked.
+  - `get_challenge_standings()` returns, per joined challenge, your rank among mates now and at Monday 06:00 Copenhagen, the movement, and your nights out.
+  - Neither function is security definer, and both are refused to anon. The original leaderboard function is untouched.
+  - Verified on PGlite with the real functions from the migrations (`scripts/sql/challengeStandings.check.mjs`). With no cutoff the as-of board equals today's leaderboard exactly, and the checks cover late joiners, invalidated and unposted drinks, a challenge that started midweek, and the 06:00 Monday boundary.
+- The Challenges list is grouped as Your challenges, Open to join, Coming up and Finished. Your cards show a big rank, "of N mates", your total, nights out and "↑ 1 since Monday". Open cards have Join; finished ones say how you ended.
+- The challenge detail shows your standing as one block (rank, total, nights, movement) instead of three stat pills. The leaderboard is a single table with # / Mate / Nights / Units columns, a brass tap handle for first place and your row highlighted. Movement shows on the local board only, because it is computed among mates. The local/global toggle, the 20-second live refresh and joining are unchanged.
+- Pub Legends rows show the rank in the display face (tap handle for first), the pub name, one sentence ("14 posts by 5 drinkers") instead of stat pills, and "King of the pub: mads, with 6.2 true pints in one night".
+- If the standings RPC isn't deployed yet, Compete still works and just shows no movement.

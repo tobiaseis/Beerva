@@ -1,18 +1,23 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, Platform, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
-import { ArrowLeft, Beer, ChevronRight, Clock, Crown, Flame, MapPin, Trophy, Users } from 'lucide-react-native';
+import { ArrowLeft, ChevronRight, Clock, Crown, Flame, MapPin } from 'lucide-react-native';
 
 import { CachedImage } from '../components/CachedImage';
 import { EmptyIllustration } from '../components/EmptyIllustration';
 import {
+  ChallengeGroupKey,
+  ChallengeStanding,
   ChallengeSummary,
-  formatChallengeProgress,
-  formatChallengeRank,
-  formatChallengeStatusLabel,
-  isLeaderboardChallenge,
+  groupChallenges,
 } from '../lib/challenges';
-import { fetchOfficialChallenges, joinChallenge } from '../lib/challengesApi';
+
+type ChallengeListRow =
+  | { kind: 'header'; key: string; title: string }
+  | { kind: 'challenge'; key: string; group: ChallengeGroupKey; challenge: ChallengeSummary };
+import { fetchChallengeStandings, fetchOfficialChallenges, joinChallenge } from '../lib/challengesApi';
+import { ChallengeCard } from '../components/compete/ChallengeCard';
+import { TapHandle } from '../components/compete/TapHandle';
 import {
   formatHoursSinceLastDrink,
   formatTruePints,
@@ -25,13 +30,13 @@ import { hapticLight } from '../lib/haptics';
 import { colors } from '../theme/colors';
 import { radius, shadows, spacing } from '../theme/layout';
 import { usePwaParityInsets } from '../theme/usePwaParityInsets';
-import { typography } from '../theme/typography';
+import { fontFamily, typography } from '../theme/typography';
 
 const getPubLocation = (item: PubLegend) => item.city || item.address || 'Pub';
 
 const formatChampion = (item: PubLegend) => {
   if (!item.championUserId) return 'No champion yet';
-  return `${item.championUsername || 'Beer Lover'} - ${formatTruePints(item.topTruePints)}`;
+  return `${item.championUsername || 'Beer Lover'}, with ${formatTruePints(item.topTruePints)} in one night`;
 };
 
 type FriendLeaderboardMode = 'pubs' | 'active-streaks' | 'most-overdue';
@@ -71,6 +76,7 @@ export const PubLegendsScreen = ({ navigation }: any) => {
   const [activeSegment, setActiveSegment] = useState<'pub-legends' | 'challenges'>('challenges');
   const [legends, setLegends] = useState<PubLegend[]>([]);
   const [challenges, setChallenges] = useState<ChallengeSummary[]>([]);
+  const [standings, setStandings] = useState<Map<string, ChallengeStanding>>(() => new Map());
   const [friendLeaderboards, setFriendLeaderboards] = useState<FriendPubWatchLeaderboards>(emptyFriendLeaderboards);
   const [friendLeaderboardMode, setFriendLeaderboardMode] = useState<FriendLeaderboardMode>('pubs');
   const [screenFocused, setScreenFocused] = useState(false);
@@ -128,8 +134,11 @@ export const PubLegendsScreen = ({ navigation }: any) => {
     try {
       setChallengesLoading(true);
       setChallengesErrorMessage(null);
-      const rows = await fetchOfficialChallenges();
+      // Standings (movement since Monday, nights out) are extra detail and
+      // resolve to an empty map on failure, so they never block the list.
+      const [rows, nextStandings] = await Promise.all([fetchOfficialChallenges(), fetchChallengeStandings()]);
       setChallenges(rows);
+      setStandings(nextStandings);
     } catch (error) {
       console.error('Challenges fetch error:', error);
       setChallengesErrorMessage(error instanceof Error ? error.message : 'Could not load challenges.');
@@ -309,12 +318,9 @@ export const PubLegendsScreen = ({ navigation }: any) => {
         accessibilityRole="button"
         accessibilityLabel={`${item.pubName}, rank ${index + 1}`}
       >
-        <View style={[styles.rankBadge, isFirst ? styles.firstRankBadge : null]}>
-          {isFirst ? (
-            <Crown color={colors.background} size={18} />
-          ) : (
-            <Text style={styles.rankText}>{index + 1}</Text>
-          )}
+        <View style={styles.legendRank}>
+          {isFirst ? <TapHandle size={16} /> : null}
+          <Text style={[styles.legendRankText, isFirst ? styles.legendRankTextFirst : null]}>{index + 1}</Text>
         </View>
 
         <View style={styles.legendBody}>
@@ -326,18 +332,11 @@ export const PubLegendsScreen = ({ navigation }: any) => {
             <MapPin color={colors.textMuted} size={14} />
             <Text style={styles.locationText} numberOfLines={1}>{getPubLocation(item)}</Text>
           </View>
-          <View style={styles.statsRow}>
-            <View style={styles.statPill}>
-              <Beer color={colors.primary} size={14} />
-              <Text style={styles.statText}>{item.sessionCount} posts</Text>
-            </View>
-            <View style={styles.statPill}>
-              <Users color={colors.primary} size={14} />
-              <Text style={styles.statText}>{item.uniqueDrinkerCount} drinkers</Text>
-            </View>
-          </View>
+          <Text style={styles.legendSentence}>
+            {item.sessionCount} {item.sessionCount === 1 ? 'post' : 'posts'} by {item.uniqueDrinkerCount} {item.uniqueDrinkerCount === 1 ? 'drinker' : 'drinkers'}
+          </Text>
           <Text style={styles.championText} numberOfLines={2}>
-            <Text style={styles.championLabel}>King of the Pub: </Text>
+            <Text style={styles.championLabel}>King of the pub: </Text>
             {formatChampion(item)}
           </Text>
         </View>
@@ -387,63 +386,30 @@ export const PubLegendsScreen = ({ navigation }: any) => {
     );
   }, [friendLeaderboardMode, navigation]);
 
-  const renderChallenge = useCallback(({ item }: { item: ChallengeSummary }) => {
-    const isJoining = joiningChallengeIds.has(item.id);
-    const actionLabel = item.joined ? 'Joined' : item.joinOpen ? 'Join' : 'View';
-    const statusLabel = formatChallengeStatusLabel(item.status);
-    const entrantsLabel = `${item.entrantsCount} entered`;
-    const progressLabel = item.joined
-      ? (
-          isLeaderboardChallenge(item)
-            ? ` - ${formatChallengeRank(item.currentUserRank)} - ${formatChallengeProgress(item.currentUserProgress, item.targetValue, item.challengeType, item.metricType)}`
-            : ` - ${formatChallengeRank(item.currentUserRank)} - ${formatChallengeProgress(item.currentUserProgress, item.targetValue, item.challengeType, item.metricType)}`
-        )
-      : '';
+  const challengeRows = useMemo<ChallengeListRow[]>(() => groupChallenges(challenges).flatMap((group) => [
+    { kind: 'header' as const, key: `group-${group.key}`, title: group.title },
+    ...group.challenges.map((challenge) => ({ kind: 'challenge' as const, key: challenge.id, group: group.key, challenge })),
+  ]), [challenges]);
 
+  const renderChallengeRow = useCallback(({ item }: { item: ChallengeListRow }) => {
+    if (item.kind === 'header') {
+      return <Text style={styles.groupTitle} accessibilityRole="header">{item.title}</Text>;
+    }
     return (
-      <Pressable
-        onPress={() => openChallenge(item)}
-        style={({ pressed }) => [styles.challengeRow, pressed ? styles.pressed : null]}
-        accessibilityRole="button"
-        accessibilityLabel={`${item.title}, ${item.entrantsCount} entrants`}
-      >
-        <View style={styles.challengeIcon}>
-          <Trophy color={colors.primary} size={18} />
-        </View>
-        <View style={styles.challengeBody}>
-          <Text style={styles.challengeTitle} numberOfLines={1}>{item.title}</Text>
-          <Text style={styles.challengeMeta} numberOfLines={1}>
-            {`${statusLabel} - ${entrantsLabel}${progressLabel}`}
-          </Text>
-        </View>
-        <Pressable
-          style={[styles.challengeAction, item.joined ? styles.challengeActionJoined : null]}
-          onPress={(event) => {
-            event.stopPropagation();
-            if (item.joined || !item.joinOpen) {
-              openChallenge(item);
-              return;
-            }
-            handleJoinChallenge(item);
-          }}
-          disabled={isJoining}
-          accessibilityRole="button"
-          accessibilityLabel={`${actionLabel} ${item.title}`}
-        >
-          <Text style={[styles.challengeActionText, item.joined ? styles.challengeActionTextJoined : null]}>
-            {isJoining ? '...' : actionLabel}
-          </Text>
-        </Pressable>
-      </Pressable>
+      <ChallengeCard
+        group={item.group}
+        challenge={item.challenge}
+        standing={standings.get(item.challenge.id) || null}
+        joining={joiningChallengeIds.has(item.challenge.id)}
+        onOpen={openChallenge}
+        onJoin={handleJoinChallenge}
+      />
     );
-  }, [handleJoinChallenge, joiningChallengeIds, openChallenge]);
+  }, [handleJoinChallenge, joiningChallengeIds, openChallenge, standings]);
 
   const renderHeader = useCallback(() => (
     <View style={styles.header}>
-      <View style={styles.titleRow}>
-        <Trophy color={colors.primary} size={28} />
-        <Text style={styles.title}>Compete</Text>
-      </View>
+      <Text style={styles.title}>Compete</Text>
       <Text style={styles.subtitle}>Challenges with your mates, and the pubs everyone ends up at.</Text>
       <View style={styles.segmentedControl}>
         <Pressable
@@ -488,7 +454,7 @@ export const PubLegendsScreen = ({ navigation }: any) => {
       {legends[0] ? (
         <View style={styles.heroStrip}>
           <View style={styles.heroIcon}>
-            <Crown color={colors.background} size={21} />
+            <Crown color={colors.primary} size={21} />
           </View>
           <View style={styles.heroTextBlock}>
             <Text style={styles.heroLabel}>Current hotspot</Text>
@@ -581,9 +547,9 @@ export const PubLegendsScreen = ({ navigation }: any) => {
         />
       ) : (
         <FlatList
-          data={challenges}
-          keyExtractor={(item) => item.id}
-          renderItem={renderChallenge}
+          data={challengeRows}
+          keyExtractor={(item) => item.key}
+          renderItem={renderChallengeRow}
           initialNumToRender={8}
           maxToRenderPerBatch={8}
           windowSize={5}
@@ -626,22 +592,21 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
     paddingBottom: 4,
   },
-  titleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
   title: {
-    fontFamily: 'Righteous_400Regular',
-    fontSize: 28,
-    color: colors.primary,
+    ...typography.h1,
+  },
+  groupTitle: {
+    ...typography.h2,
+    fontSize: 22,
+    lineHeight: 26,
+    marginTop: 6,
   },
   subtitle: {
     ...typography.caption,
     color: colors.textMuted,
   },
   segmentedControl: {
-    minHeight: 36,
+    minHeight: 44,
     borderRadius: radius.pill,
     backgroundColor: colors.surface,
     borderWidth: 1,
@@ -651,7 +616,7 @@ const styles = StyleSheet.create({
   },
   segmentButton: {
     flex: 1,
-    minHeight: 28,
+    minHeight: 36,
     borderRadius: radius.pill,
     alignItems: 'center',
     justifyContent: 'center',
@@ -661,8 +626,8 @@ const styles = StyleSheet.create({
   },
   segmentText: {
     ...typography.caption,
+    fontFamily: fontFamily.bodySemiBold,
     color: colors.textMuted,
-    fontWeight: '800',
   },
   segmentTextActive: {
     color: colors.primary,
@@ -682,7 +647,7 @@ const styles = StyleSheet.create({
     width: 42,
     height: 42,
     borderRadius: 21,
-    backgroundColor: colors.primary,
+    backgroundColor: colors.card,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -705,73 +670,37 @@ const styles = StyleSheet.create({
   },
   legendRow: {
     backgroundColor: colors.card,
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    borderColor: colors.borderSoft,
+    borderRadius: radius.xl,
     padding: 14,
     flexDirection: 'row',
     alignItems: 'flex-start',
     gap: 12,
-    ...shadows.card,
   },
   firstLegendRow: {
-    borderColor: colors.primaryBorder,
     backgroundColor: colors.surfaceRaised,
   },
-  challengeRow: {
-    backgroundColor: colors.card,
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    borderColor: colors.borderSoft,
-    padding: 12,
+  legendRank: {
+    width: 36,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-    ...shadows.card,
-  },
-  challengeIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.borderSoft,
-    alignItems: 'center',
     justifyContent: 'center',
+    gap: 3,
+    paddingTop: 2,
   },
-  challengeBody: {
-    flex: 1,
-    minWidth: 0,
-  },
-  challengeTitle: {
-    ...typography.h3,
-    color: colors.text,
-  },
-  challengeMeta: {
-    ...typography.caption,
+  legendRankText: {
+    fontFamily: fontFamily.displayNumber,
+    fontWeight: '400',
+    fontSize: 26,
+    lineHeight: 28,
     color: colors.textMuted,
-    marginTop: 2,
+    fontVariant: ['tabular-nums'],
   },
-  challengeAction: {
-    minHeight: 30,
-    borderRadius: radius.pill,
-    backgroundColor: colors.primary,
-    paddingHorizontal: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  challengeActionJoined: {
-    backgroundColor: colors.primarySoft,
-    borderWidth: 1,
-    borderColor: colors.primaryBorder,
-  },
-  challengeActionText: {
-    ...typography.tiny,
-    color: colors.background,
-    fontWeight: '900',
-  },
-  challengeActionTextJoined: {
+  legendRankTextFirst: {
     color: colors.primary,
+  },
+  legendSentence: {
+    ...typography.caption,
+    color: colors.text,
   },
   pressed: {
     opacity: 0.78,
@@ -786,10 +715,6 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.borderSoft,
-  },
-  firstRankBadge: {
-    backgroundColor: colors.primary,
-    borderColor: colors.primary,
   },
   rankText: {
     ...typography.h3,
@@ -807,7 +732,9 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   pubName: {
-    ...typography.h3,
+    ...typography.h2,
+    fontSize: 22,
+    lineHeight: 26,
     flex: 1,
     minWidth: 0,
   },
@@ -821,33 +748,13 @@ const styles = StyleSheet.create({
     flex: 1,
     minWidth: 0,
   },
-  statsRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
-  statPill: {
-    minHeight: 30,
-    borderRadius: radius.pill,
-    backgroundColor: colors.cardMuted,
-    borderWidth: 1,
-    borderColor: colors.borderSoft,
-    paddingHorizontal: 9,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-  },
-  statText: {
-    ...typography.tiny,
-    color: colors.text,
-  },
   championText: {
     ...typography.caption,
     color: colors.textMuted,
   },
   championLabel: {
-    color: colors.primary,
-    fontWeight: '800',
+    fontFamily: fontFamily.bodySemiBold,
+    color: colors.text,
   },
   friendWatchBlock: {
     gap: 8,

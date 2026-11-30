@@ -55,6 +55,10 @@ const openContext = async (browser, { activeSessionStartedAt = null, isAdmin = f
     if (url.pathname.startsWith('/rest/v1/rpc/')) {
       const name = url.pathname.slice('/rest/v1/rpc/'.length);
       const body = request.postDataJSON ? request.postDataJSON() : null;
+      if (name === 'join_challenge') {
+        mutations.push({ method: 'RPC', table: name, body });
+        return route.fulfill({ status: 204, headers: CORS, body: '' });
+      }
       if (name === 'convert_session_to_pub_crawl') {
         mutations.push({ method: 'RPC', table: name, body });
         return reply(crawlRow(new Date().toISOString()));
@@ -435,6 +439,46 @@ const visible = async (page, text) => {
       assert.ok(notified.includes('pub_crawl_started'), 'mates hear about the crawl');
       assert.ok(!notified.includes('session_started'), 'and not about a plain night as well');
       ok('Make it a pub crawl starts the night as a crawl, with one crawl notification');
+      assert.deepEqual(errors, []);
+      await context.close();
+    }
+
+    // 15. Compete: grouped challenges, movement since Monday, join from the list.
+    {
+      const { context, page, errors, mutations } = await openContext(browser);
+      await page.goto(`${base}/compete`);
+      await page.getByText('Your challenges', { exact: true }).waitFor({ timeout: 20000 });
+      const order = [];
+      for (const title of ['Your challenges', 'Open to join', 'Finished']) {
+        const box = await page.getByRole('heading', { name: title, exact: true }).boundingBox();
+        order.push(box ? box.y : -1);
+      }
+      assert.ok(order.every((top) => top >= 0) && order[0] < order[1] && order[1] < order[2], `groups in order: ${order}`);
+      await page.getByLabel('Up 1 place since Monday').waitFor({ timeout: 10000 });
+      assert.ok(await visible(page, '6 nights out'), 'your nights out show on your challenge');
+      await page.getByLabel('Join Dry January Dodgers').click();
+      for (let attempt = 0; attempt < 20 && !mutations.some((m) => m.table === 'join_challenge'); attempt += 1) await page.waitForTimeout(150);
+      const joined = mutations.find((m) => m.table === 'join_challenge');
+      assert.equal(joined && joined.body.target_challenge_id, '99999999-0000-4000-8000-000000000002', 'Join on the open card joins that challenge');
+      ok('Compete groups challenges (yours, open, finished), shows movement since Monday and nights out');
+      assert.deepEqual(errors, []);
+      await context.close();
+    }
+
+    // 16. Challenge detail: the tab sheet with columns, first place, your row, and the scope toggle.
+    {
+      const { context, page, errors } = await openContext(browser);
+      await page.goto(`${base}/challenges/${challenge.slug}`);
+      await page.getByText('Nights', { exact: true }).waitFor({ timeout: 20000 });
+      assert.ok(await visible(page, 'Units'), 'the total column is named after the metric');
+      await page.getByLabel('First place').first().waitFor({ timeout: 5000 });
+      await page.getByText('You', { exact: true }).waitFor({ timeout: 5000 });
+      await page.getByLabel('#2, tobi, you, 6 nights out, 33.8 units').waitFor({ timeout: 5000 });
+      await page.getByLabel('Up 1 place since Monday').waitFor({ timeout: 5000 });
+      await page.getByLabel('Show global leaderboard').click();
+      await page.getByText(/^of \d+ in total$/).waitFor({ timeout: 5000 });
+      assert.equal(await page.getByLabel('Up 1 place since Monday').count(), 0, 'movement is among mates, so it hides on the global board');
+      ok('challenge detail shows the tab sheet, first place, your row, movement, and the local/global toggle');
       assert.deepEqual(errors, []);
       await context.close();
     }

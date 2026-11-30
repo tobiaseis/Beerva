@@ -2,9 +2,12 @@ import { supabase } from './supabase';
 import {
   ChallengeDetail,
   ChallengeDetailRow,
+  ChallengeStanding,
+  ChallengeStandingRow,
   ChallengeSummary,
   ChallengeSummaryRow,
   mapChallengeDetailRow,
+  mapChallengeStandingRow,
   mapChallengeSummaryRow,
 } from './challenges';
 import { getErrorMessage, withTimeout } from './timeouts';
@@ -60,4 +63,23 @@ export const joinChallenge = async (challengeId: string) => {
 export const fetchJoinedActiveChallengeSummary = async (): Promise<ChallengeSummary | null> => {
   const challenges = await fetchOfficialChallenges();
   return challenges.find((challenge) => challenge.joined && challenge.status === 'active') || null;
+};
+
+// Your rank movement since Monday and nights out, per joined challenge. Extra
+// detail only: if the RPC is missing (backend not migrated yet) or fails,
+// Compete shows the challenges without it.
+export const fetchChallengeStandings = async (): Promise<Map<string, ChallengeStanding>> => {
+  try {
+    const { data, error } = await withTimeout(
+      supabase.rpc('get_challenge_standings'),
+      CHALLENGE_TIMEOUT_MS,
+      'Challenge standings are taking too long to load.'
+    );
+    if (error) throw error;
+    const standings = ((data || []) as ChallengeStandingRow[]).map(mapChallengeStandingRow);
+    return new Map(standings.map((standing) => [standing.challengeId, standing]));
+  } catch (error) {
+    console.warn('Challenge standings unavailable:', getErrorMessage(error, 'unknown error'));
+    return new Map();
+  }
 };

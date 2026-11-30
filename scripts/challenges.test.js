@@ -1061,13 +1061,17 @@ assert.match(pubLegendsSource, /legendsErrorMessage/, 'Pub Legends should keep l
 assert.match(pubLegendsSource, /challengesErrorMessage/, 'Pub Legends should keep challenge errors separate');
 assert.match(pubLegendsSource, /setActiveSegment\('challenges'\)[\s\S]*setActiveSegment\('pub-legends'\)/, 'Compete should render a Challenges | Pub Legends segment, challenges first');
 assert.match(pubLegendsSource, /fetchOfficialChallenges/, 'Pub Legends should load official challenges');
-assert.match(pubLegendsSource, /Join/, 'Challenges list should expose compact Join control');
-assert.match(pubLegendsSource, /formatChallengeStatusLabel/, 'Challenge rows should include compact status metadata');
-assert.match(pubLegendsSource, /entered/, 'Challenge rows should include entrants count');
-assert.doesNotMatch(pubLegendsSource, /label="Join Challenge"/, 'Challenges should not use a chunky full-width Join Challenge AppButton');
+// Redesign phase 5: rows are ChallengeCards, grouped by state (yours, open,
+// coming up, finished), so the status is the group plus an end date.
+const challengeCardSource = read('src/components/compete/ChallengeCard.tsx');
+assert.match(challengeCardSource, /canJoin \? 'Join' : 'View'/, 'Challenges list should expose compact Join control');
+assert.match(pubLegendsSource, /groupChallenges\(challenges\)/, 'Challenge rows should be grouped by status');
+assert.match(challengeCardSource, /formatChallengeEnds\(challenge\.endsAt\)/, 'Challenge rows should say when they end');
+assert.match(challengeCardSource, /challenge\.entrantsCount/, 'Challenge rows should include entrants count');
+assert.doesNotMatch(pubLegendsSource + challengeCardSource, /label="Join Challenge"/, 'Challenges should not use a chunky full-width Join Challenge AppButton');
 assert.match(
-  pubLegendsSource,
-  /formatChallengeProgress\(item\.currentUserProgress,\s*item\.targetValue,\s*item\.challengeType,\s*item\.metricType\)/,
+  challengeCardSource,
+  /formatChallengeProgress\(challenge\.currentUserProgress,\s*challenge\.targetValue,\s*challenge\.challengeType,\s*challenge\.metricType\)/,
   'Pub Legends challenge rows should pass metric type into progress formatting'
 );
 
@@ -1132,7 +1136,9 @@ assert.equal(
 );
 assert.match(
   detailScreenSource,
-  /const renderLeader = useCallback\([\s\S]*?\), \[challenge\]\);/,
+  // Redesign phase 5: rows also highlight your own line, so they depend on
+  // the signed-in user too, but still not on the selected scope.
+  /const renderLeader = useCallback\([\s\S]*?\}, \[challenge, currentUserId\]\);/,
   'detail leaderboard row renderer should remain independent of selected scope'
 );
 assert.match(

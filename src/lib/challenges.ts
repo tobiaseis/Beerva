@@ -304,3 +304,104 @@ export const mapChallengeDetailRow = (row: ChallengeDetailRow): ChallengeDetail 
     [CHALLENGE_LEADERBOARD_SCOPE.GLOBAL]: mapChallengeLeaderboardScopeRow(row.leaderboards?.global),
   },
 });
+
+// --- Compete tab (redesign phase 5) ---
+
+export type ChallengeStandingRow = {
+  challenge_id?: string | null;
+  current_rank?: number | string | null;
+  week_start_rank?: number | string | null;
+  rank_movement?: number | string | null;
+  nights_out?: number | string | null;
+};
+
+export type ChallengeStanding = {
+  challengeId: string;
+  currentRank: number | null;
+  weekStartRank: number | null;
+  // Places gained since Monday 06:00; negative is down. Null when there was no
+  // Monday standing (the challenge or your entry started this week).
+  rankMovement: number | null;
+  nightsOut: number;
+};
+
+const toSignedIntegerOrNull = (value: number | string | null | undefined) => {
+  if (value === null || value === undefined || value === '') return null;
+  const parsed = typeof value === 'number' ? value : Number(value);
+  return Number.isFinite(parsed) ? Math.round(parsed) : null;
+};
+
+export const mapChallengeStandingRow = (row: ChallengeStandingRow): ChallengeStanding => ({
+  challengeId: toStringOrNull(row.challenge_id) || 'unknown',
+  currentRank: toIntegerOrNull(row.current_rank),
+  weekStartRank: toIntegerOrNull(row.week_start_rank),
+  rankMovement: toSignedIntegerOrNull(row.rank_movement),
+  nightsOut: Math.max(0, toInteger(row.nights_out)),
+});
+
+export type RankMovement = {
+  direction: 'up' | 'down' | 'same';
+  label: string;
+  accessibilityLabel: string;
+};
+
+export const formatRankMovement = (movement: number | null | undefined): RankMovement | null => {
+  if (movement === null || movement === undefined || !Number.isFinite(movement)) return null;
+  if (movement > 0) {
+    return { direction: 'up', label: `${movement} since Monday`, accessibilityLabel: `Up ${movement} ${movement === 1 ? 'place' : 'places'} since Monday` };
+  }
+  if (movement < 0) {
+    const places = Math.abs(movement);
+    return { direction: 'down', label: `${places} since Monday`, accessibilityLabel: `Down ${places} ${places === 1 ? 'place' : 'places'} since Monday` };
+  }
+  return { direction: 'same', label: 'Same as Monday', accessibilityLabel: 'Same place as on Monday' };
+};
+
+export type ChallengeGroupKey = 'yours' | 'open' | 'upcoming' | 'finished';
+
+export type ChallengeGroup = {
+  key: ChallengeGroupKey;
+  title: string;
+  challenges: ChallengeSummary[];
+};
+
+const GROUP_TITLES: Record<ChallengeGroupKey, string> = {
+  yours: 'Your challenges',
+  open: 'Open to join',
+  upcoming: 'Coming up',
+  finished: 'Finished',
+};
+
+const byStart = (a: ChallengeSummary, b: ChallengeSummary) => (
+  new Date(a.startsAt).getTime() - new Date(b.startsAt).getTime()
+);
+const byEndDescending = (a: ChallengeSummary, b: ChallengeSummary) => (
+  new Date(b.endsAt).getTime() - new Date(a.endsAt).getTime()
+);
+
+// Joined challenges first, then ones you can still join, then ones that have
+// not started and are not open yet, then finished ones (newest first).
+export const groupChallenges = (challenges: ChallengeSummary[]): ChallengeGroup[] => {
+  const buckets: Record<ChallengeGroupKey, ChallengeSummary[]> = { yours: [], open: [], upcoming: [], finished: [] };
+  challenges.forEach((challenge) => {
+    if (challenge.status === CHALLENGE_STATUS.ENDED) buckets.finished.push(challenge);
+    else if (challenge.joined) buckets.yours.push(challenge);
+    else if (challenge.joinOpen) buckets.open.push(challenge);
+    else buckets.upcoming.push(challenge);
+  });
+  buckets.yours.sort(byStart);
+  buckets.open.sort(byStart);
+  buckets.upcoming.sort(byStart);
+  buckets.finished.sort(byEndDescending);
+
+  return (Object.keys(GROUP_TITLES) as ChallengeGroupKey[])
+    .filter((key) => buckets[key].length > 0)
+    .map((key) => ({ key, title: GROUP_TITLES[key], challenges: buckets[key] }));
+};
+
+export const formatChallengeEnds = (endsAt: string, now = new Date()) => {
+  const end = new Date(endsAt);
+  if (Number.isNaN(end.getTime())) return null;
+  const date = end.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'Europe/Copenhagen' });
+  return end.getTime() <= now.getTime() ? `Ended ${date}` : `Ends ${date}`;
+};

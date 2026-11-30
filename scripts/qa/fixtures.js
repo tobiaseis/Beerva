@@ -116,6 +116,19 @@ const challenge = {
   current_user_rank: 2,
   current_user_progress: 33.8,
 };
+// Two more challenges so Compete shows its groups: one open to join and one
+// that finished last month.
+const openChallenge = {
+  ...challenge, id: '99999999-0000-4000-8000-000000000002', slug: 'dry-january-dodgers', title: 'Dry January Dodgers',
+  description: 'Most nights out in January. Sorry, liver.', starts_at: '2027-01-01T05:00:00Z', ends_at: '2027-02-01T05:00:00Z',
+  join_closes_at: '2027-02-01T05:00:00Z', joined_at: null, entrants_count: 2, current_user_rank: null, current_user_progress: 0,
+};
+const finishedChallenge = {
+  ...challenge, id: '99999999-0000-4000-8000-000000000003', slug: 'oktoberfest-2026', title: 'Oktoberfest 2026',
+  description: 'Steins only.', starts_at: '2026-09-19T05:00:00Z', ends_at: '2026-10-05T05:00:00Z',
+  join_closes_at: '2026-10-05T05:00:00Z', joined_at: '2026-09-19T08:00:00Z', entrants_count: 4, current_user_rank: 3, current_user_progress: 21.4,
+};
+
 const leaderboard = [
   { rank: 1, user_id: MADS, username: 'mads', avatar_url: null, progress_value: 41.3, completed: false, nights_out: 3 },
   { rank: 2, user_id: ME, username: 'tobi', avatar_url: null, progress_value: 33.8, completed: false, nights_out: 6 },
@@ -145,7 +158,17 @@ const rpc = {
   get_weekly_streaks: (body) => (body?.user_ids || []).map((id) => ({ user_id: id, weekly_streak: { [ME]: 5, [MADS]: 14 }[id] || 0, active_this_week: id !== ME, nights_this_week: id === ME ? 0 : 1 })),
   get_session_night_runs: () => [{ session_id: feedSessions[0].id, nights_in_a_row: 3 }],
   get_my_post_view_counts: (body) => ((body?.session_ids || []).includes(feedSessions[1].id) ? [{ target_type: 'session', target_id: feedSessions[1].id, views_count: 4 }] : []),
-  get_official_challenges: () => [challenge],
+  get_official_challenges: () => [finishedChallenge, openChallenge, challenge],
+  get_pub_legends: () => [
+    { pub_key: 'pub-kroen', pub_id: 'pub-kroen', pub_name: 'Kroen', city: 'Aalborg', address: 'Jomfru Ane Gade 7', session_count: 14, unique_drinker_count: 5, top_true_pints: 6.2, champion_user_id: MADS, champion_username: 'mads', champion_session_id: null, champion_at: null },
+    { pub_key: 'pub-bodega', pub_id: 'pub-bodega', pub_name: 'Bodega', city: 'Aalborg', address: null, session_count: 9, unique_drinker_count: 4, top_true_pints: 4.1, champion_user_id: ME, champion_username: 'tobi', champion_session_id: null, champion_at: null },
+    { pub_key: 'pub-apotek', pub_id: null, pub_name: 'Det Lille Apotek', city: 'Aalborg', address: null, session_count: 1, unique_drinker_count: 1, top_true_pints: 2.0, champion_user_id: SOFIE, champion_username: 'sofie', champion_session_id: null, champion_at: null },
+  ],
+  // Up one place among mates since Monday, six nights out.
+  get_challenge_standings: () => [
+    { challenge_id: challenge.id, current_rank: 2, week_start_rank: 3, rank_movement: 1, nights_out: 6 },
+    { challenge_id: finishedChallenge.id, current_rank: 3, week_start_rank: 3, rank_movement: 0, nights_out: 4 },
+  ],
   get_challenge_detail: () => ({ ...challenge, leaderboard, leaderboards: { local: { entrants_count: 3, current_user_rank: 2, leaderboard }, global: { entrants_count: 3, current_user_rank: 2, leaderboard } } }),
   get_weekly_recap: () => recap,
   get_live_mate_sessions: () => liveMates,
