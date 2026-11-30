@@ -139,6 +139,11 @@ const recap = {
   week_start: '2026-11-23', week_end: '2026-11-29', is_current_week: true,
   nights_out: 3, units: 18.4, drinks: 9, posts: 2, pubs: 3, top_pub: 'Kroen', seen_by: 12,
   cheers: 7, comments: 2, best_run: 2, weekly_streak: 5, mates_out: 3,
+  nights: [
+    { day: '2026-11-27', pubs: ['Kroen'], units: 6.2 },
+    { day: '2026-11-28', pubs: ['Bodega', 'Kroen'], units: 8.9 },
+    { day: '2026-11-29', pubs: ['Det Lille Apotek'], units: 3.3 },
+  ],
   challenges: [{ slug: challenge.slug, title: challenge.title, metric_type: 'alcohol_units', challenge_type: 'leaderboard', rank: 2, progress_value: 33.8, entrants: 3 }],
   mates: [
     { user_id: MADS, username: 'mads', avatar_url: null, nights_out: 3 },

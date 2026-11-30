@@ -55,52 +55,35 @@ assert.match(
   'trophy grid should render only when the cabinet is expanded'
 );
 
+// Redesign phase 6: the best-session and nights-in-a-row tiles (with emoji on
+// each side) became one Highlights block of short sentences, and the four
+// stat tiles an "All time" ledger. Every number still opens its details.
+assert.match(source, />Highlights</, 'highlights are one block');
 assert.match(
   source,
-  />\s*Best Session\s*<\/Text>/,
-  'best session label should stay as plain text'
+  /Best night: <Text style=\{styles\.highlightNumber\}>\{stats\.maxSessionPints\}<\/Text>/,
+  'best session reads as a sentence with the number in the display face'
 );
+assert.match(
+  source,
+  /Longest run: <Text style=\{styles\.highlightNumber\}>\{stats\.longestDayStreak\}<\/Text>/,
+  'nights in a row reads as a sentence'
+);
+assert.match(source, /\{stats\.uniquePubs\}<\/Text> different/, 'unique pubs reads as a sentence');
+assert.match(source, /onPress=\{\(\) => setInsightModal\('best-session'\)\}/, 'best night still opens its details');
+assert.match(source, /onPress=\{\(\) => setInsightModal\('longest-streak'\)\}/, 'longest run still opens its details');
+assert.doesNotMatch(source, /🍺|🔥/, 'no emoji standing in for icons');
+assert.doesNotMatch(source, /highScoreTile|statBox/, 'no grid of identical stat tiles');
+assert.match(source, />All time</, 'all-time totals are a ledger');
+assert.match(source, /onPress=\{\(\) => setPintsModalVisible\(true\)\}[\s\S]*accessibilityLabel="Show true pint details"/);
+assert.match(source, /onPress=\{\(\) => setUnitsModalVisible\(true\)\}[\s\S]*accessibilityLabel="Show alcohol unit details"/);
+assert.match(source, /stats\.avgAbv/);
 
-assert.match(
-  source,
-  />\s*Nights in a Row\s*<\/Text>/,
-  'nights in a row label should stay as plain text'
-);
-
-assert.match(
-  source,
-  /<View style=\{styles\.highScoreMetricRow\}>[\s\S]*🍺[\s\S]*stats\.maxSessionPints[\s\S]*🍺[\s\S]*<\/View>/,
-  'best session tile should place one beer emoji on each side of the number'
-);
-
-assert.match(
-  source,
-  /<View style=\{styles\.highScoreMetricRow\}>[\s\S]*🔥[\s\S]*stats\.longestDayStreak[\s\S]*🔥[\s\S]*<\/View>/,
-  'longest streak tile should place one fire emoji on each side of the number'
-);
-
-assert.match(
-  source,
-  /highScoreLabel: \{[\s\S]*fontSize: 14,[\s\S]*lineHeight: 18,/,
-  'high-score labels should use the tuned 14/18 compact type size'
-);
-
-assert.match(
-  source,
-  /highScoreMetricRow: \{[\s\S]*gap: 8,/,
-  'high-score metric rows should preserve the PWA gap on native'
-);
-
-assert.match(
-  source,
-  /highScoreEmoji: \{[\s\S]*width: 24,[\s\S]*fontSize: 22,/,
-  'high-score emojis should use compact fixed slots so they do not crowd the value'
-);
-
-assert.match(
-  source,
-  /highScoreValue: \{[\s\S]*fontSize: 26,[\s\S]*lineHeight: 32,[\s\S]*minWidth: 64,[\s\S]*flexShrink: 1,/,
-  'high-score values should reserve enough width for decimal double-digit pints'
-);
+// Trophies as beer mats: earned ones printed on paper, locked ones blank with
+// the requirement underneath.
+assert.match(source, /trophy\.earned \? styles\.coasterEarned : styles\.coasterLocked/);
+assert.match(source, /trophy\.earned \? renderTrophyIcon\(trophy\.kind, true, 30, colors\.paperInk\) : null/, 'locked mats are blank');
+assert.match(source, /<Text style=\{styles\.badgeDescription\}[^>]*>\{trophy\.description\}<\/Text>/, 'every mat says what it takes');
+assert.match(source, /coasterEarned: \{\s*backgroundColor: colors\.paper,/);
 
 console.log('profile stats panel checks passed');

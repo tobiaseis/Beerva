@@ -91,7 +91,8 @@
     "test:feature-reachability": "node scripts/featureReachability.test.js",
     "test:home-redesign": "node scripts/homeRedesign.test.js",
     "test:log-redesign": "node scripts/logRedesign.test.js",
-    "test:compete-redesign": "node scripts/competeRedesign.test.js"
+    "test:compete-redesign": "node scripts/competeRedesign.test.js",
+    "test:me-redesign": "node scripts/meRedesign.test.js"
   },
   "dependencies": {
     "@expo-google-fonts/big-shoulders-display": "^0.2.3",

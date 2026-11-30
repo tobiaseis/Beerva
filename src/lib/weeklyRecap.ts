@@ -21,6 +21,13 @@ export type WeeklyRecapMate = {
   nightsOut: number;
 };
 
+export type WeeklyRecapNight = {
+  // ISO date of the 06:00-06:00 drinking day.
+  day: string;
+  pubs: string[];
+  units: number;
+};
+
 export type WeeklyRecap = {
   weekStart: string;
   weekEnd: string;
@@ -39,6 +46,8 @@ export type WeeklyRecap = {
   challenges: WeeklyRecapChallenge[];
   matesOut: number;
   mates: WeeklyRecapMate[];
+  // One line per night. Empty from a backend that predates the nights list.
+  nights: WeeklyRecapNight[];
 };
 
 const toNumber = (value: unknown) => {
@@ -91,7 +100,24 @@ export const mapWeeklyRecap = (row: any): WeeklyRecap => ({
       avatarUrl: toText(mate.avatar_url),
       nightsOut: toCount(mate.nights_out),
     })),
+  nights: asArray(row?.nights)
+    .filter((night) => toText(night?.day))
+    .map((night) => ({
+      day: toText(night.day) as string,
+      pubs: asArray(night.pubs).map(toText).filter((pub): pub is string => Boolean(pub)),
+      units: Math.round(toNumber(night.units) * 10) / 10,
+    })),
 });
+
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+// "Fri 27 Nov". Parsed by hand so device time zones never shift the day.
+export const formatNightDay = (day: string) => {
+  const { year, month, day: date } = parseIsoDate(day);
+  if (!year || !month || !date) return day;
+  const weekday = WEEKDAYS[new Date(Date.UTC(year, month - 1, date)).getUTCDay()];
+  return `${weekday} ${date} ${MONTHS[month - 1]}`;
+};
 
 export const isRecapEmpty = (recap: WeeklyRecap) => recap.nightsOut === 0 && recap.matesOut === 0;
 

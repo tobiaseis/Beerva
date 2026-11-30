@@ -8,6 +8,7 @@ import { supabase } from '../lib/supabase';
 import { showAlert } from '../lib/dialogs';
 import { deletePublicImageUrl, SelectedImage, uploadImageToBucket } from '../lib/imageUpload';
 import { ProfileStatsPanel } from '../components/ProfileStatsPanel';
+import { ThisWeekReceipt } from '../components/me/ThisWeekReceipt';
 import { fetchChallengeAwards } from '../lib/challengeAwardsApi';
 import { emptyStats, getVolumeMl, ProfileSessionStatsRow, Stats, TopPubVisit, TrophyDefinition } from '../lib/profileStats';
 import { fetchPintTimeline, fetchProfileStats, fetchTopPubVisits, PintTimelinePoint } from '../lib/profileStatsApi';
@@ -428,15 +429,6 @@ export const ProfileScreen = ({ route }: any) => {
           activeThisWeek={weeklyStreak.activeThisWeek}
           isOwnProfile
         />
-        <TouchableOpacity
-          style={styles.weekRecapLink}
-          onPress={() => navigation.navigate('WeeklyRecap')}
-          activeOpacity={0.75}
-          accessibilityRole="button"
-          accessibilityLabel="See your week"
-        >
-          <Text style={styles.weekRecapLinkText}>See your week →</Text>
-        </TouchableOpacity>
         <View style={styles.followStats}>
           <TouchableOpacity
             style={styles.followStat}
@@ -468,11 +460,13 @@ export const ProfileScreen = ({ route }: any) => {
         </View>
       </View>
 
+      <ThisWeekReceipt onOpen={() => navigation.navigate('WeeklyRecap')} />
+
       <ProfileStatsPanel stats={stats} pintTimeline={pintTimeline} topPubVisits={topPubVisits} challengeAwards={challengeAwards} />
 
       <View style={styles.recentSection}>
         <View style={styles.sectionHeader}>
-          <Text style={styles.sectionTitle}>Recent Beers</Text>
+          <Text style={styles.sectionTitle}>Recent nights</Text>
           <Text style={styles.sectionMeta}>{sessionCount}</Text>
         </View>
 
@@ -527,7 +521,8 @@ export const ProfileScreen = ({ route }: any) => {
                 </TouchableOpacity>
                 <View style={styles.sessionMetaRow}>
                   <CalendarDays color={colors.textMuted} size={13} />
-                  <Text style={styles.sessionMetaText}>{getTimeAgo(session.created_at)} · {formatPints(session)} true pints</Text>
+                  <Text style={styles.sessionMetaText}>{getTimeAgo(session.created_at)}</Text>
+                  <Text style={styles.sessionMetaText}>{formatPints(session)} true pints</Text>
                 </View>
               </View>
             </View>
@@ -734,62 +729,6 @@ const styles = StyleSheet.create({
     height: 16,
     backgroundColor: colors.borderSoft,
   },
-  statsContainer: {
-    flexDirection: 'row',
-    backgroundColor: colors.card,
-    marginHorizontal: 16,
-    borderRadius: 14,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: colors.borderSoft,
-  },
-  statBox: {
-    flex: 1,
-    alignItems: 'center',
-  },
-  divider: {
-    width: 1,
-    backgroundColor: colors.border,
-  },
-  statValue: {
-    ...typography.h2,
-    color: colors.primary,
-  },
-  statLabel: {
-    ...typography.caption,
-    marginTop: 4,
-    textAlign: 'center',
-  },
-  highScoreContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    backgroundColor: colors.card,
-    marginHorizontal: 16,
-    marginTop: 12,
-    borderRadius: 14,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  highScoreLabel: {
-    ...typography.h3,
-    color: colors.text,
-    fontSize: 18,
-  },
-  highScoreHint: {
-    ...typography.caption,
-    marginTop: 4,
-  },
-  highScoreValue: {
-    fontFamily: 'Righteous_400Regular',
-    fontSize: 36,
-    color: colors.primary,
-    marginLeft: 16,
-  },
-  section: {
-    padding: 16,
-  },
   sectionHeader: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -803,72 +742,6 @@ const styles = StyleSheet.create({
     ...typography.caption,
     color: colors.primary,
     fontWeight: '700',
-  },
-  badges: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 12,
-  },
-  badge: {
-    flexGrow: 1,
-    flexBasis: '30%',
-    minWidth: 104,
-    minHeight: 146,
-    padding: 12,
-    borderRadius: 12,
-    alignItems: 'center',
-    borderWidth: 1,
-  },
-  badgeEarned: {
-    backgroundColor: colors.card,
-    borderColor: colors.border,
-  },
-  badgeLocked: {
-    backgroundColor: colors.cardMuted,
-    borderColor: colors.borderSoft,
-  },
-  badgeIcon: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 10,
-  },
-  badgeIconEarned: {
-    backgroundColor: colors.primarySoft,
-  },
-  badgeIconLocked: {
-    backgroundColor: colors.surface,
-  },
-  badgeText: {
-    ...typography.caption,
-    textAlign: 'center',
-    fontWeight: '700',
-    minHeight: 34,
-  },
-  badgeTextEarned: {
-    color: colors.text,
-  },
-  badgeTextLocked: {
-    color: colors.textMuted,
-  },
-  badgeDescription: {
-    ...typography.caption,
-    fontSize: 12,
-    textAlign: 'center',
-    marginTop: 6,
-    lineHeight: 16,
-  },
-  weekRecapLink: {
-    marginTop: 8,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-  },
-  weekRecapLinkText: {
-    ...typography.caption,
-    color: colors.primary,
-    fontWeight: '800',
   },
   
   // Modal Styles

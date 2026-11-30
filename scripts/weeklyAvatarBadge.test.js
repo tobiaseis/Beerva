@@ -60,7 +60,8 @@ assert.match(postDetail, /authorWeeklyStreak: authorWeeklyStreak\.weeklyStreak,/
 
 // Profile stats wording.
 const panel = read('src/components/ProfileStatsPanel.tsx');
-assert.match(panel, />\s*Nights in a Row\s*<\/Text>/, 'the stats tile is called Nights in a Row');
+// Redesign phase 6: the tile became a Highlights line, still called nights in a row.
+assert.match(panel, /Longest run: [\s\S]*?'night in a row', 'nights in a row'/, 'the highlight is called nights in a row');
 assert.doesNotMatch(panel, /Longest Streak/, '"streak" now only means the weekly streak');
 
 console.log('weekly avatar badge checks passed');

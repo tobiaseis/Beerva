@@ -765,20 +765,14 @@ assert.match(challengeProfileStatsPanelSource, /challengeAwards/, 'ProfileStatsP
 assert.match(challengeProfileStatsPanelSource, /\.\.\.challengeAwards/, 'ProfileStatsPanel should merge challenge awards into trophies');
 assert.match(challengeProfileStatsPanelSource, /stats\.totalUnits/, 'ProfileStatsPanel should render total alcohol units');
 assert.match(challengeProfileStatsPanelSource, /Show alcohol unit details/, 'ProfileStatsPanel should keep total alcohol units tappable for details');
-assert.doesNotMatch(challengeProfileStatsPanelSource, /styles\.statsGridRow/, 'ProfileStatsPanel should not use a 2x2 grid for top stats');
-assert.match(challengeProfileStatsPanelSource, /flexDirection: 'row'/, 'ProfileStatsPanel should lay top stats out in one row');
-assert.match(challengeProfileStatsPanelSource, /styles\.statCellRightBorder/, 'ProfileStatsPanel should separate the one-row stat cells');
-assert.doesNotMatch(challengeProfileStatsPanelSource, /statCellBottomBorder/, 'ProfileStatsPanel should not use row separators in the one-row stat strip');
-assert.match(challengeProfileStatsPanelSource, /styles\.statValueSlot/, 'ProfileStatsPanel should align all top stat numbers in a fixed value row');
-assert.match(challengeProfileStatsPanelSource, /styles\.statLabelSlot/, 'ProfileStatsPanel should align all top stat labels in a fixed label row');
-assert.match(challengeProfileStatsPanelSource, /statLabelSlot:[\s\S]*height:[\s\S]*justifyContent: 'flex-start'/, 'ProfileStatsPanel should start labels from the same vertical line');
-assert.match(challengeProfileStatsPanelSource, /\{'True\\nPints'\}/, 'ProfileStatsPanel should split True Pints onto two lines');
-assert.match(challengeProfileStatsPanelSource, /\{'Unique\\nPubs'\}/, 'ProfileStatsPanel should split Unique Pubs onto two lines');
-assert.match(challengeProfileStatsPanelSource, /\{'Avg\\nABV'\}/, 'ProfileStatsPanel should split Avg ABV onto two lines');
-assert.match(challengeProfileStatsPanelSource, /numberOfLines=\{2\}/, 'ProfileStatsPanel should allow stat labels to render on two lines');
-assert.doesNotMatch(challengeProfileStatsPanelSource, /<View style=\{styles\.divider\}/, 'ProfileStatsPanel should not use one-row divider separators for the top stats');
+// Redesign phase 6: the one-row strip of four stat cells became an "All time"
+// ledger (label left, number right, a row each) under a Highlights block.
+assert.doesNotMatch(challengeProfileStatsPanelSource, /styles\.statsGridRow|styles\.statBox/, 'ProfileStatsPanel should not use a grid of stat tiles');
+assert.match(challengeProfileStatsPanelSource, /<Text style=\{styles\.ledgerLabel\}>True pints<\/Text>/, 'ProfileStatsPanel should label true pints in the ledger');
+assert.match(challengeProfileStatsPanelSource, /<Text style=\{styles\.ledgerLabel\}>Units<\/Text>/, 'ProfileStatsPanel should label total alcohol units clearly');
+assert.match(challengeProfileStatsPanelSource, /<Text style=\{styles\.ledgerLabel\}>Average ABV<\/Text>/, 'ProfileStatsPanel should label average ABV');
+assert.match(challengeProfileStatsPanelSource, /ledgerValue: \{[\s\S]*?fontVariant: \['tabular-nums'\]/, 'ledger numbers line up');
 assert.doesNotMatch(challengeProfileStatsPanelSource, /unitsHero/, 'ProfileStatsPanel should not render total units as a large standalone hero band');
-assert.match(challengeProfileStatsPanelSource, />Units<\/Text>/, 'ProfileStatsPanel should label total alcohol units clearly');
 
 const profileScreenSource = readSource(profileScreenPath);
 assert.match(profileScreenSource, /fetchChallengeAwards/, 'ProfileScreen should fetch current user challenge awards');
@@ -1014,9 +1008,10 @@ const profileStatsPanelSource = fs.readFileSync(
   path.resolve(__dirname, '..', 'src/components/ProfileStatsPanel.tsx'),
   'utf8'
 );
-assert.match(profileStatsPanelSource, /Nights in a Row/, 'profile stats panel should show a nights in a row box under best session');
-assert.match(profileStatsPanelSource, /stats\.longestDayStreak/, 'longest streak box should use the existing longest day streak stat');
-assert.match(profileStatsPanelSource, /highScoreGrid/, 'best session and streak boxes should sit side-by-side in one row');
+// Redesign phase 6: best session and nights in a row are lines in Highlights.
+assert.match(profileStatsPanelSource, /nights in a row/, 'profile stats panel should show the longest run of nights');
+assert.match(profileStatsPanelSource, /stats\.longestDayStreak/, 'longest streak line should use the existing longest day streak stat');
+assert.match(profileStatsPanelSource, /Best night:[\s\S]*Longest run:/, 'best session and longest run sit together in Highlights');
 assert.match(profileStatsPanelSource, /Show best session details/, 'best session stat box should open a details view');
 assert.match(profileStatsPanelSource, /Show nights in a row details/, 'nights in a row stat box should open a details view');
 assert.match(

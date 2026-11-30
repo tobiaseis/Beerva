@@ -482,6 +482,34 @@ const visible = async (page, text) => {
       assert.deepEqual(errors, []);
       await context.close();
     }
+
+    // 17. Me: this week as a receipt that opens the full recap; highlights open details; trophies as mats.
+    {
+      const { context, page, errors } = await openContext(browser);
+      await page.goto(`${base}/me`);
+      await page.getByText('This week', { exact: true }).waitFor({ timeout: 20000 });
+      await page.getByText('Highlights', { exact: true }).waitFor({ timeout: 10000 });
+      await page.getByText('All time', { exact: true }).waitFor({ timeout: 10000 });
+      await page.getByText('Trophy cabinet', { exact: true }).waitFor({ timeout: 10000 });
+      await page.getByLabel('Show unique pub details').click();
+      await page.getByText('Unique pubs', { exact: false }).first().waitFor({ timeout: 10000 });
+      await page.keyboard.press('Escape');
+      await page.goto(`${base}/me`);
+      await page.getByLabel(/^This week: 3 nights out, 18\.4 units, seen by 12\. Open your week$/).click();
+      await page.waitForURL(/\/recap/, { timeout: 15000 });
+      ok('Me shows This week, Highlights, All time and the trophy cabinet; This week opens the recap');
+
+      // 18. The recap is one receipt with a line per night.
+      await page.getByText('Fri 27 Nov', { exact: true }).waitFor({ timeout: 15000 });
+      await page.getByLabel('Sat 28 Nov, Bodega, Kroen, 8.9 units').waitFor({ timeout: 5000 });
+      for (const label of ['Nights out', 'Seen by', 'Weekly streak', 'Who was out']) {
+        await page.getByText(label, { exact: true }).first().waitFor({ state: 'attached', timeout: 5000 });
+      }
+      await page.getByLabel('Previous week').waitFor({ timeout: 5000 });
+      ok('the recap shows a line per night (day, pubs, units), the totals, reach, streak and who was out');
+      assert.deepEqual(errors, []);
+      await context.close();
+    }
   } finally {
     await browser.close();
     server.kill();

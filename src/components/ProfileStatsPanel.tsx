@@ -1,12 +1,12 @@
 import React, { useMemo, useState } from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
-import { Award, Beer, CalendarDays, ChevronDown, ChevronUp, Flame, MapPin, Moon, PartyPopper, Repeat, Sparkles, Sunrise, Trophy, X } from 'lucide-react-native';
+import { Award, Beer, CalendarDays, ChevronDown, ChevronRight, ChevronUp, Flame, MapPin, Moon, PartyPopper, Repeat, Sparkles, Sunrise, Trophy, X } from 'lucide-react-native';
 
 import { getTrophies, Stats, TopPubVisit, TrophyDefinition, TrophyKind } from '../lib/profileStats';
 import { PintTimelinePoint } from '../lib/profileStatsApi';
 
-export const renderTrophyIcon = (kind: TrophyKind, earned: boolean, iconSize = 28) => {
-  const iconColor = earned ? colors.primary : colors.textMuted;
+export const renderTrophyIcon = (kind: TrophyKind, earned: boolean, iconSize = 28, colorOverride?: string) => {
+  const iconColor = colorOverride || (earned ? colors.primary : colors.textMuted);
 
   switch (kind) {
     case 'pints':
@@ -43,7 +43,7 @@ export const renderTrophyIcon = (kind: TrophyKind, earned: boolean, iconSize = 2
 };
 import { colors } from '../theme/colors';
 import { radius, shadows, spacing } from '../theme/layout';
-import { typography } from '../theme/typography';
+import { fontFamily, typography } from '../theme/typography';
 import { Surface } from './Surface';
 
 type ProfileStatsPanelProps = {
@@ -79,7 +79,7 @@ export const ProfileStatsPanel = ({ stats, pintTimeline = [], topPubVisits = [],
     .map(({ trophy }) => trophy), [trophies]);
   const insightDetails = insightModal === 'best-session'
     ? {
-        title: 'Best Session',
+        title: 'Best session',
         value: stats.maxSessionPints,
         unit: stats.maxSessionPints === 1 ? 'true pint' : 'true pints',
         subtitle: 'Your biggest published session',
@@ -87,7 +87,7 @@ export const ProfileStatsPanel = ({ stats, pintTimeline = [], topPubVisits = [],
       }
     : insightModal === 'longest-streak'
       ? {
-          title: 'Nights in a Row',
+          title: 'Nights in a row',
           value: stats.longestDayStreak,
           unit: stats.longestDayStreak === 1 ? 'night' : 'nights',
           subtitle: 'Your longest run of nights out',
@@ -95,117 +95,77 @@ export const ProfileStatsPanel = ({ stats, pintTimeline = [], topPubVisits = [],
         }
       : null;
 
+  const pluralize = (value: number, one: string, many: string) => (value === 1 ? one : many);
+
   return (
     <>
-      <Surface padded={false} style={styles.statsContainer}>
+      {/* Highlights: one block of short sentences; each opens its details. */}
+      <Surface padded={false} style={styles.block}>
+        <Text style={styles.blockTitle}>Highlights</Text>
         <Pressable
-          style={[styles.statBox, styles.statCellRightBorder]}
-          onPress={() => setPintsModalVisible(true)}
-          accessibilityRole="button"
-          accessibilityLabel="Show true pint details"
-        >
-          <View style={styles.statValueSlot}>
-            <Text style={styles.statValue} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.82}>
-              {stats.totalPints}
-            </Text>
-          </View>
-          <View style={styles.statLabelSlot}>
-            <Text style={styles.statLabel} numberOfLines={2}>{'True\nPints'}</Text>
-          </View>
-        </Pressable>
-        <Pressable
-          style={[styles.statBox, styles.statCellRightBorder]}
-          onPress={() => setUnitsModalVisible(true)}
-          accessibilityRole="button"
-          accessibilityLabel="Show alcohol unit details"
-        >
-          <View style={styles.statValueSlot}>
-            <Text style={styles.statValue} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.72}>
-              {stats.totalUnits}
-            </Text>
-          </View>
-          <View style={styles.statLabelSlot}>
-            <Text style={styles.statLabel} numberOfLines={2}>Units</Text>
-          </View>
-        </Pressable>
-        <Pressable
-          style={[styles.statBox, styles.statCellRightBorder]}
-          onPress={() => setPubsModalVisible(true)}
-          accessibilityRole="button"
-          accessibilityLabel="Show unique pub details"
-        >
-          <View style={styles.statValueSlot}>
-            <Text style={styles.statValue} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.82}>
-              {stats.uniquePubs}
-            </Text>
-          </View>
-          <View style={styles.statLabelSlot}>
-            <Text style={styles.statLabel} numberOfLines={2}>{'Unique\nPubs'}</Text>
-          </View>
-        </Pressable>
-        <View style={styles.statBox}>
-          <View style={styles.statValueSlot}>
-            <Text style={styles.statValue} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.82}>
-              {stats.avgAbv}%
-            </Text>
-          </View>
-          <View style={styles.statLabelSlot}>
-            <Text style={styles.statLabel} numberOfLines={2}>{'Avg\nABV'}</Text>
-          </View>
-        </View>
-      </Surface>
-
-      <View style={styles.highScoreGrid}>
-        <Pressable
-          style={styles.highScorePressable}
+          style={({ pressed }) => [styles.highlightLine, pressed ? styles.pressed : null]}
           onPress={() => setInsightModal('best-session')}
           accessibilityRole="button"
           accessibilityLabel="Show best session details"
         >
-          <Surface padded={false} style={styles.highScoreTile}>
-            <Text style={styles.highScoreLabel} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.82}>
-              Best Session
-            </Text>
-            <View style={styles.highScoreMetricRow}>
-              <Text style={styles.highScoreEmoji} numberOfLines={1}>🍺</Text>
-              <Text
-                style={styles.highScoreValue}
-                numberOfLines={1}
-                adjustsFontSizeToFit
-                minimumFontScale={0.72}
-              >
-                {stats.maxSessionPints}
-              </Text>
-              <Text style={styles.highScoreEmoji} numberOfLines={1}>🍺</Text>
-            </View>
-          </Surface>
+          <Text style={styles.highlightText}>
+            Best night: <Text style={styles.highlightNumber}>{stats.maxSessionPints}</Text> {pluralize(stats.maxSessionPints, 'true pint', 'true pints')}
+          </Text>
+          <ChevronRight color={colors.textMuted} size={18} />
         </Pressable>
-
         <Pressable
-          style={styles.highScorePressable}
+          style={({ pressed }) => [styles.highlightLine, pressed ? styles.pressed : null]}
           onPress={() => setInsightModal('longest-streak')}
           accessibilityRole="button"
           accessibilityLabel="Show nights in a row details"
         >
-          <Surface padded={false} style={styles.highScoreTile}>
-            <Text style={styles.highScoreLabel} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.82}>
-              Nights in a Row
-            </Text>
-            <View style={styles.highScoreMetricRow}>
-              <Text style={styles.highScoreEmoji} numberOfLines={1}>🔥</Text>
-              <Text
-                style={styles.highScoreValue}
-                numberOfLines={1}
-                adjustsFontSizeToFit
-                minimumFontScale={0.72}
-              >
-                {stats.longestDayStreak}
-              </Text>
-              <Text style={styles.highScoreEmoji} numberOfLines={1}>🔥</Text>
-            </View>
-          </Surface>
+          <Text style={styles.highlightText}>
+            Longest run: <Text style={styles.highlightNumber}>{stats.longestDayStreak}</Text> {pluralize(stats.longestDayStreak, 'night in a row', 'nights in a row')}
+          </Text>
+          <ChevronRight color={colors.textMuted} size={18} />
         </Pressable>
-      </View>
+        <Pressable
+          style={({ pressed }) => [styles.highlightLine, pressed ? styles.pressed : null]}
+          onPress={() => setPubsModalVisible(true)}
+          accessibilityRole="button"
+          accessibilityLabel="Show unique pub details"
+        >
+          <Text style={styles.highlightText}>
+            <Text style={styles.highlightNumber}>{stats.uniquePubs}</Text> different {pluralize(stats.uniquePubs, 'pub', 'pubs')} so far
+          </Text>
+          <ChevronRight color={colors.textMuted} size={18} />
+        </Pressable>
+      </Surface>
+
+      {/* All-time totals as a ledger: label, number, details. */}
+      <Surface padded={false} style={styles.block}>
+        <Text style={styles.blockTitle}>All time</Text>
+        <Pressable
+          style={({ pressed }) => [styles.ledgerRow, pressed ? styles.pressed : null]}
+          onPress={() => setPintsModalVisible(true)}
+          accessibilityRole="button"
+          accessibilityLabel="Show true pint details"
+        >
+          <Text style={styles.ledgerLabel}>True pints</Text>
+          <Text style={styles.ledgerValue}>{stats.totalPints}</Text>
+          <ChevronRight color={colors.textMuted} size={18} />
+        </Pressable>
+        <Pressable
+          style={({ pressed }) => [styles.ledgerRow, pressed ? styles.pressed : null]}
+          onPress={() => setUnitsModalVisible(true)}
+          accessibilityRole="button"
+          accessibilityLabel="Show alcohol unit details"
+        >
+          <Text style={styles.ledgerLabel}>Units</Text>
+          <Text style={styles.ledgerValue}>{stats.totalUnits}</Text>
+          <ChevronRight color={colors.textMuted} size={18} />
+        </Pressable>
+        <View style={[styles.ledgerRow, styles.ledgerRowLast]}>
+          <Text style={styles.ledgerLabel}>Average ABV</Text>
+          <Text style={styles.ledgerValue}>{stats.avgAbv}%</Text>
+          <View style={styles.ledgerChevronSpace} />
+        </View>
+      </Surface>
 
       <View style={styles.section}>
         <Pressable
@@ -216,9 +176,9 @@ export const ProfileStatsPanel = ({ stats, pintTimeline = [], topPubVisits = [],
           accessibilityLabel={trophyCabinetExpanded ? 'Collapse trophy cabinet' : 'Expand trophy cabinet'}
         >
           <View style={styles.cabinetHeaderCopy}>
-            <Text style={styles.sectionTitle}>Trophy Cabinet</Text>
+            <Text style={styles.sectionTitle}>Trophy cabinet</Text>
             <Text style={styles.cabinetPrizeText}>Unlock all trophies to get a secret prize!</Text>
-            <Text style={styles.cabinetMeta}>{earnedTrophies.length}/{trophies.length}</Text>
+            <Text style={styles.cabinetMeta}>{earnedTrophies.length} of {trophies.length} earned</Text>
           </View>
           <View style={styles.cabinetChevron}>
             {trophyCabinetExpanded ? (
@@ -229,29 +189,29 @@ export const ProfileStatsPanel = ({ stats, pintTimeline = [], topPubVisits = [],
           </View>
         </Pressable>
 
+        {/* Trophies as beer mats: earned ones printed on paper, locked ones a
+            blank mat with what it takes to earn them. */}
         {trophyCabinetExpanded ? (
           <View style={styles.badges}>
             {orderedTrophies.map((trophy) => (
               <View
                 key={trophy.id}
-                style={[
-                  styles.badge,
-                  trophy.earned ? styles.badgeEarned : styles.badgeLocked,
-                ]}
+                style={styles.coasterItem}
+                accessible
+                accessibilityLabel={`${trophy.title}, ${trophy.earned ? 'earned' : 'not earned yet'}. ${trophy.description}`}
               >
-                <View style={[
-                  styles.badgeIcon,
-                  trophy.earned ? styles.badgeIconEarned : styles.badgeIconLocked,
-                ]}>
-                  {renderTrophyIcon(trophy.kind, trophy.earned)}
+                <View style={[styles.coaster, trophy.earned ? styles.coasterEarned : styles.coasterLocked]}>
+                  <View style={[styles.coasterRing, trophy.earned ? styles.coasterRingEarned : styles.coasterRingLocked]}>
+                    {trophy.earned ? renderTrophyIcon(trophy.kind, true, 30, colors.paperInk) : null}
+                  </View>
                 </View>
-                <Text style={[
-                  styles.badgeText,
-                  trophy.earned ? styles.badgeTextEarned : styles.badgeTextLocked,
-                ]}>
+                <Text
+                  style={[styles.badgeText, trophy.earned ? styles.badgeTextEarned : styles.badgeTextLocked]}
+                  numberOfLines={2}
+                >
                   {trophy.title}
                 </Text>
-                <Text style={styles.badgeDescription}>{trophy.description}</Text>
+                <Text style={styles.badgeDescription} numberOfLines={3}>{trophy.description}</Text>
               </View>
             ))}
           </View>
@@ -441,102 +401,105 @@ export const ProfileStatsPanel = ({ stats, pintTimeline = [], topPubVisits = [],
 };
 
 const styles = StyleSheet.create({
-  statsContainer: {
-    flexDirection: 'row',
-    marginHorizontal: 16,
-    overflow: 'hidden',
-  },
-  statBox: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    minHeight: 66,
-    paddingHorizontal: 6,
-    paddingVertical: 9,
-    gap: 2,
-  },
-  statCellRightBorder: {
-    borderRightWidth: 1,
-    borderRightColor: colors.borderSoft,
-  },
-  statValueSlot: {
-    height: 28,
-    width: '100%',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  statLabelSlot: {
-    height: 28,
-    width: '100%',
-    alignItems: 'center',
-    justifyContent: 'flex-start',
-  },
-  statValue: {
-    ...typography.h3,
-    color: colors.primary,
-    fontFamily: 'Righteous_400Regular',
-    lineHeight: 26,
-    maxWidth: '100%',
-  },
-  statLabel: {
-    ...typography.caption,
-    marginTop: 1,
-    textAlign: 'center',
-    maxWidth: '100%',
-    fontSize: 12,
-    lineHeight: 14,
-  },
-  highScoreGrid: {
-    flexDirection: 'row',
+  block: {
     marginHorizontal: 16,
     marginTop: 12,
-    gap: 10,
+    paddingHorizontal: 16,
+    paddingTop: 14,
+    paddingBottom: 6,
   },
-  highScorePressable: {
+  blockTitle: {
+    ...typography.h2,
+    fontSize: 22,
+    lineHeight: 26,
+    marginBottom: 4,
+  },
+  pressed: {
+    opacity: 0.8,
+  },
+  highlightLine: {
+    minHeight: 48,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.borderSoft,
+  },
+  highlightText: {
+    ...typography.body,
     flex: 1,
     minWidth: 0,
   },
-  highScoreTile: {
-    minHeight: 82,
-    paddingHorizontal: 10,
-    paddingVertical: 11,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderColor: colors.borderSoft,
-  },
-  highScoreLabel: {
-    ...typography.body,
-    fontSize: 14,
-    lineHeight: 18,
+  highlightNumber: {
+    fontFamily: fontFamily.displayNumber,
+    fontSize: 24,
     color: colors.text,
-    fontWeight: '800',
-    textAlign: 'center',
-    maxWidth: '100%',
+    fontVariant: ['tabular-nums'],
   },
-  highScoreMetricRow: {
-    width: '100%',
-    marginTop: 3,
+  ledgerRow: {
+    minHeight: 48,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
+    gap: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.borderSoft,
   },
-  highScoreEmoji: {
-    width: 24,
-    fontSize: 22,
+  ledgerRowLast: {
+    borderBottomWidth: 0,
+  },
+  ledgerLabel: {
+    ...typography.body,
+    color: colors.textMuted,
+    flex: 1,
+  },
+  ledgerValue: {
+    fontFamily: fontFamily.displayNumber,
+    fontSize: 24,
     lineHeight: 28,
-    textAlign: 'center',
-  },
-  highScoreValue: {
-    fontFamily: 'Righteous_400Regular',
-    fontSize: 26,
-    lineHeight: 32,
-    color: colors.primary,
-    minWidth: 64,
-    maxWidth: '100%',
-    flexShrink: 1,
-    textAlign: 'center',
+    color: colors.text,
     fontVariant: ['tabular-nums'],
+  },
+  ledgerChevronSpace: {
+    width: 18,
+  },
+  coasterItem: {
+    width: '30%',
+    flexGrow: 1,
+    minWidth: 96,
+    alignItems: 'center',
+  },
+  // A beer mat: a round board with a printed inner ring.
+  coaster: {
+    width: 84,
+    height: 84,
+    borderRadius: 42,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 8,
+  },
+  coasterEarned: {
+    backgroundColor: colors.paper,
+  },
+  coasterLocked: {
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: 'rgba(245, 236, 224, 0.26)',
+  },
+  coasterRing: {
+    width: 68,
+    height: 68,
+    borderRadius: 34,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  coasterRingEarned: {
+    borderWidth: 2,
+    borderColor: colors.primaryDark,
+  },
+  coasterRingLocked: {
+    borderWidth: 1,
+    borderColor: colors.borderSoft,
   },
   section: {
     padding: 16,
@@ -577,50 +540,20 @@ const styles = StyleSheet.create({
     borderColor: colors.primaryBorder,
   },
   sectionTitle: {
-    ...typography.h3,
+    ...typography.h2,
+    fontSize: 22,
+    lineHeight: 26,
   },
   badges: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 12,
-  },
-  badge: {
-    flexGrow: 1,
-    flexBasis: '30%',
-    minWidth: 104,
-    minHeight: 146,
-    padding: 12,
-    borderRadius: radius.lg,
-    alignItems: 'center',
-    borderWidth: 1,
-  },
-  badgeEarned: {
-    backgroundColor: colors.card,
-    borderColor: colors.primaryBorder,
-  },
-  badgeLocked: {
-    backgroundColor: colors.cardMuted,
-    borderColor: colors.borderSoft,
-  },
-  badgeIcon: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 10,
-  },
-  badgeIconEarned: {
-    backgroundColor: colors.primarySoft,
-  },
-  badgeIconLocked: {
-    backgroundColor: 'rgba(179, 165, 149, 0.08)',
+    columnGap: 10,
+    rowGap: 18,
   },
   badgeText: {
     ...typography.caption,
+    fontFamily: fontFamily.bodySemiBold,
     textAlign: 'center',
-    fontWeight: '700',
-    minHeight: 34,
   },
   badgeTextEarned: {
     color: colors.text,
@@ -632,7 +565,7 @@ const styles = StyleSheet.create({
     ...typography.caption,
     fontSize: 12,
     textAlign: 'center',
-    marginTop: 6,
+    marginTop: 2,
     lineHeight: 16,
   },
   modalBackdrop: {

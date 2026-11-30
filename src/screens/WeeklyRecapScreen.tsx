@@ -4,34 +4,22 @@ import { useFocusEffect, useNavigation, useRoute } from '@react-navigation/nativ
 import {
   ArrowLeft,
   Beer,
-  CalendarCheck,
   ChevronLeft,
   ChevronRight,
-  Eye,
-  MapPin,
-  MessageCircle,
   RefreshCw,
-  Trophy,
 } from 'lucide-react-native';
 import { CachedImage } from '../components/CachedImage';
 import { formatChallengeProgress, formatChallengeRank } from '../lib/challenges';
-import { fetchWeeklyRecap, formatWeekRange, isRecapEmpty, shiftWeek, WeeklyRecap } from '../lib/weeklyRecap';
+import { fetchWeeklyRecap, formatNightDay, formatWeekRange, isRecapEmpty, shiftWeek, WeeklyRecap } from '../lib/weeklyRecap';
+import { Receipt, ReceiptHeading, ReceiptNote, ReceiptRow, ReceiptRule } from '../components/Receipt';
 import { formatNightsInARow, formatWeeklyStreak } from '../lib/weeklyStreaks';
 import { colors } from '../theme/colors';
 import { radius } from '../theme/layout';
-import { typography } from '../theme/typography';
+import { fontFamily, typography } from '../theme/typography';
 import { usePwaParityInsets } from '../theme/usePwaParityInsets';
 
 const plural = (count: number, singular: string, pluralForm = `${singular}s`) => (
   `${count} ${count === 1 ? singular : pluralForm}`
-);
-
-const StatTile = ({ icon, value, label }: { icon: React.ReactNode; value: string; label: string }) => (
-  <View style={styles.tile}>
-    {icon}
-    <Text style={styles.tileValue} numberOfLines={1}>{value}</Text>
-    <Text style={styles.tileLabel} numberOfLines={1}>{label}</Text>
-  </View>
 );
 
 export const WeeklyRecapScreen = () => {
@@ -110,57 +98,72 @@ export const WeeklyRecapScreen = () => {
 
     return (
       <>
-        <View style={styles.hero}>
-          <Text style={styles.heroValue}>{plural(recap.nightsOut, 'night')} out</Text>
-          <Text style={styles.heroMeta}>
-            {recap.units.toFixed(1)} units · {plural(recap.drinks, 'drink')} · {plural(recap.posts, 'post')}
-          </Text>
-        </View>
-
-        <View style={styles.tiles}>
-          <StatTile icon={<Eye color={colors.primary} size={18} />} value={String(recap.seenBy)} label="Seen by" />
-          <StatTile icon={<Beer color={colors.primary} size={18} />} value={String(recap.cheers)} label="Cheers" />
-          <StatTile icon={<MessageCircle color={colors.primary} size={18} />} value={String(recap.comments)} label="Comments" />
-          <StatTile
-            icon={<MapPin color={colors.primary} size={18} />}
-            value={String(recap.pubs)}
-            label={recap.topPub ? `Pubs · top: ${recap.topPub}` : 'Pubs'}
+        <Receipt>
+          <ReceiptHeading
+            title={recap.isCurrentWeek ? 'This week so far' : 'Your week'}
+            trailing={formatWeekRange(recap.weekStart, recap.weekEnd)}
           />
-        </View>
-
-        <View style={styles.card}>
-          <View style={styles.cardRow}>
-            <CalendarCheck color={colors.primary} size={18} />
-            <Text style={styles.cardTitle}>
-              {recap.weeklyStreak > 0 ? formatWeeklyStreak(recap.weeklyStreak) : 'No weekly streak yet'}
-            </Text>
-          </View>
-          {recap.bestRun >= 2 ? (
-            <Text style={styles.cardMeta}>Best run: 🔥 {formatNightsInARow(recap.bestRun)}</Text>
+          {recap.nights.length > 0 ? (
+            <>
+              <View style={styles.nightHeader}>
+                <Text style={styles.nightHeaderText}>Night</Text>
+                <Text style={styles.nightHeaderText}>Units</Text>
+              </View>
+              {recap.nights.map((night) => (
+                <View
+                  key={night.day}
+                  style={styles.nightLine}
+                  accessible
+                  accessibilityLabel={`${formatNightDay(night.day)}, ${night.pubs.join(', ') || 'somewhere'}, ${night.units.toFixed(1)} units`}
+                >
+                  <View style={styles.nightText}>
+                    <Text style={styles.nightDay}>{formatNightDay(night.day)}</Text>
+                    <Text style={styles.nightPubs}>{night.pubs.join(', ') || 'Somewhere'}</Text>
+                  </View>
+                  <Text style={styles.nightUnits}>{night.units.toFixed(1)}</Text>
+                </View>
+              ))}
+            </>
+          ) : recap.nightsOut === 0 ? (
+            <ReceiptNote text="No nights out for you this week." />
           ) : null}
-        </View>
-
-        {recap.challenges.length > 0 ? (
-          <View style={styles.card}>
-            <View style={styles.cardRow}>
-              <Trophy color={colors.primary} size={18} />
-              <Text style={styles.cardTitle}>Challenges</Text>
-            </View>
-            {recap.challenges.map((challenge) => (
-              <TouchableOpacity
-                key={challenge.slug}
-                style={styles.listRow}
-                onPress={() => navigation.navigate('ChallengeDetail', { challengeSlug: challenge.slug })}
-                activeOpacity={0.75}
-              >
-                <Text style={styles.listTitle} numberOfLines={1}>{challenge.title}</Text>
-                <Text style={styles.listMeta}>
-                  {formatChallengeRank(challenge.rank)} of {challenge.entrants} · {formatChallengeProgress(challenge.progressValue, null, 'leaderboard', challenge.metricType)}
-                </Text>
-              </TouchableOpacity>
-            ))}
-          </View>
-        ) : null}
+          <ReceiptRule />
+          <ReceiptRow label="Nights out" value={recap.nightsOut} />
+          <ReceiptRow label="Drinks" value={recap.drinks} />
+          <ReceiptRow label="Units" value={recap.units.toFixed(1)} />
+          <ReceiptRule />
+          <ReceiptRow label="Posts" value={recap.posts} />
+          <ReceiptRow label="Seen by" value={recap.seenBy} />
+          <ReceiptRow label="Cheers" value={recap.cheers} />
+          <ReceiptRow label="Comments" value={recap.comments} />
+          <ReceiptRow label="Pubs" value={recap.pubs} />
+          {recap.topPub ? <ReceiptRow label="Top pub" value={recap.topPub} variant="text" /> : null}
+          <ReceiptRule />
+          <ReceiptRow
+            label="Weekly streak"
+            value={recap.weeklyStreak > 0 ? formatWeeklyStreak(recap.weeklyStreak) : 'Not yet'}
+            variant="text"
+          />
+          {recap.bestRun >= 2 ? (
+            <ReceiptRow label="Best run" value={formatNightsInARow(recap.bestRun)} variant="text" />
+          ) : null}
+          {recap.challenges.map((challenge) => (
+            <TouchableOpacity
+              key={challenge.slug}
+              onPress={() => navigation.navigate('ChallengeDetail', { challengeSlug: challenge.slug })}
+              activeOpacity={0.75}
+              accessibilityRole="button"
+              accessibilityLabel={`${challenge.title}, ${formatChallengeRank(challenge.rank)} of ${challenge.entrants}. Open the challenge`}
+            >
+              <ReceiptRow
+                label={challenge.title}
+                value={`${formatChallengeRank(challenge.rank)} of ${challenge.entrants}`}
+                hint={formatChallengeProgress(challenge.progressValue, null, 'leaderboard', challenge.metricType)}
+                variant="text"
+              />
+            </TouchableOpacity>
+          ))}
+        </Receipt>
 
         {recap.mates.length > 0 ? (
           <View style={styles.card}>
@@ -239,6 +242,46 @@ export const WeeklyRecapScreen = () => {
 };
 
 const styles = StyleSheet.create({
+  nightHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginTop: 2,
+  },
+  nightHeaderText: {
+    color: colors.paperMuted,
+    fontFamily: fontFamily.bodySemiBold,
+    fontSize: 12,
+    lineHeight: 16,
+  },
+  nightLine: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 12,
+    paddingVertical: 2,
+  },
+  nightText: {
+    flex: 1,
+    minWidth: 0,
+  },
+  nightDay: {
+    color: colors.paperInk,
+    fontFamily: fontFamily.bodySemiBold,
+    fontSize: 15,
+    lineHeight: 20,
+  },
+  nightPubs: {
+    color: colors.paperMuted,
+    fontFamily: fontFamily.body,
+    fontSize: 13,
+    lineHeight: 18,
+  },
+  nightUnits: {
+    color: colors.paperInk,
+    fontFamily: fontFamily.displayNumber,
+    fontSize: 20,
+    lineHeight: 22,
+    fontVariant: ['tabular-nums'],
+  },
   container: {
     flex: 1,
     backgroundColor: colors.background,
@@ -319,40 +362,6 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     fontSize: 14,
   },
-  hero: {
-    alignItems: 'center',
-    paddingVertical: 12,
-    gap: 4,
-  },
-  heroValue: {
-    ...typography.h1,
-    color: colors.primary,
-  },
-  heroMeta: {
-    ...typography.bodyMuted,
-  },
-  tiles: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 10,
-  },
-  tile: {
-    flexBasis: '47%',
-    flexGrow: 1,
-    padding: 14,
-    gap: 4,
-    borderRadius: radius.xl,
-    backgroundColor: colors.card,
-    borderWidth: 1,
-    borderColor: colors.borderSoft,
-  },
-  tileValue: {
-    ...typography.h2,
-    color: colors.text,
-  },
-  tileLabel: {
-    ...typography.caption,
-  },
   card: {
     padding: 14,
     gap: 8,
@@ -361,11 +370,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.borderSoft,
   },
-  cardRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
   cardTitle: {
     ...typography.body,
     color: colors.text,
@@ -373,10 +377,6 @@ const styles = StyleSheet.create({
   },
   cardMeta: {
     ...typography.caption,
-  },
-  listRow: {
-    gap: 2,
-    paddingVertical: 6,
   },
   listTitle: {
     ...typography.body,
