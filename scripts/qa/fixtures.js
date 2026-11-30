@@ -17,8 +17,8 @@ const profiles = {
 
 const session = (id, userId, pubName, minutes, extra = {}) => ({
   id,
+  pub_id: extra.pub_id ?? null,
   user_id: userId,
-  pub_id: null,
   pub_name: pubName,
   beer_name: 'Pilsner',
   volume: '50cl',
@@ -38,7 +38,7 @@ const session = (id, userId, pubName, minutes, extra = {}) => ({
 
 const feedSessions = [
   session('10000000-0000-4000-8000-000000000001', MADS, 'Kroen', 40, { comment: 'Julefrokost round one 🎄' }),
-  session('10000000-0000-4000-8000-000000000002', ME, 'Bodega', 300),
+  session('10000000-0000-4000-8000-000000000002', ME, 'Bodega', 300, { pub_id: 'pub-bodega' }),
   session('10000000-0000-4000-8000-000000000003', SOFIE, 'Det Lille Apotek', 1500),
   session('10000000-0000-4000-8000-000000000004', JONAS, 'Charlie Scott\'s', 2900),
 ];
@@ -59,9 +59,27 @@ const crawlBeers = crawlStops.map((stop, index) => ({
   quantity: index === 0 ? 2 : 1, abv: index === 2 ? 6.5 : 4.6, consumed_at: stop.started_at, created_at: stop.started_at, excluded_from_stats: false,
 }));
 
+const myRecentBeers = [
+  { beer_name: 'Tuborg Classic', volume: '50cl', quantity: 2, abv: 4.6, consumed_at: minutesAgo(400), excluded_from_stats: false, beverage_submission_id: null },
+  { beer_name: 'Carlsberg Pilsner', volume: '33cl', quantity: 1, abv: 4.6, consumed_at: minutesAgo(350), excluded_from_stats: false, beverage_submission_id: null },
+  { beer_name: 'Gin Hass', volume: '4cl', quantity: 1, abv: 37.5, consumed_at: minutesAgo(320), excluded_from_stats: false, beverage_submission_id: null },
+];
+
 const liveMates = [
   { id: 'live-mads', user_id: MADS, session_id: '30000000-0000-4000-8000-000000000001', pub_crawl_id: null, username: 'mads', avatar_url: null, current_pub_name: 'Kroen', started_at: minutesAgo(70), last_activity_at: minutesAgo(5), true_pints: 2.1, is_pub_crawl: false },
   { id: 'live-jonas', user_id: JONAS, session_id: '30000000-0000-4000-8000-000000000002', pub_crawl_id: '30000000-0000-4000-8000-0000000000aa', username: 'jonas_with_a_long_name', avatar_url: null, current_pub_name: 'Charlie Scott\'s', started_at: minutesAgo(150), last_activity_at: minutesAgo(12), true_pints: 4.4, is_pub_crawl: true },
+];
+
+// A night in progress for the Log screen: started 84 minutes ago at Kroen,
+// two drinks so far. Used when a flow opts in with an active session.
+const LIVE_SESSION_ID = '40000000-0000-4000-8000-000000000001';
+const activeSession = (startedAt) => ({
+  id: LIVE_SESSION_ID, user_id: ME, pub_id: null, pub_name: 'Kroen', status: 'active', comment: null, image_url: null,
+  started_at: startedAt, timezone: 'Europe/Copenhagen', pub_crawl_id: null, crawl_stop_order: null, is_crawl_stop: false, hide_from_feed: false,
+});
+const activeSessionBeers = [
+  { id: `${LIVE_SESSION_ID}-1`, session_id: LIVE_SESSION_ID, beer_name: 'Tuborg Classic', volume: '50cl', quantity: 2, abv: 4.6, beverage_category: 'beer', beverage_submission_id: null, beverage_submission_status: null, note: null, consumed_at: minutesAgo(60), created_at: minutesAgo(60) },
+  { id: `${LIVE_SESSION_ID}-2`, session_id: LIVE_SESSION_ID, beer_name: 'Gammel Dansk', volume: '2cl', quantity: 1, abv: 38, beverage_category: 'drink', beverage_submission_id: null, beverage_submission_status: null, note: null, consumed_at: minutesAgo(20), created_at: minutesAgo(20) },
 ];
 
 const detailRow = (row) => ({
@@ -142,7 +160,10 @@ const tables = {
     if (ids) return ids[1].split(',').map((value) => profiles[value.replace(/"/g, '')]).filter(Boolean);
     return Object.values(profiles);
   },
-  follows: () => [MADS, SOFIE, JONAS].map((id) => ({ follower_id: ME, following_id: id })),
+  follows: (params) => (params.get('following_id') === `eq.${ME}`
+    // mads and sofie follow back, so they count as mates.
+    ? [MADS, SOFIE].map((id) => ({ follower_id: id, following_id: ME }))
+    : [MADS, SOFIE, JONAS].map((id) => ({ follower_id: ME, following_id: id }))),
   sessions: (params) => {
     if ((params.get('pub_crawl_id') || '').startsWith('in.')) return crawlStops;
     const id = (params.get('id') || '').replace(/^eq\./, '');
@@ -154,7 +175,14 @@ const tables = {
   },
   notifications: () => notifications,
   pub_crawls: (params) => (params.get('status') === 'eq.published' && Number((params.get('offset') || '0')) === 0 ? [crawl] : []),
-  session_beers: (params) => ((params.get('session_id') || '').includes(crawlStops[0].id) ? crawlBeers : []),
+  session_beers: (params) => {
+    const ids = params.get('session_id') || '';
+    if (ids.includes(crawlStops[0].id)) return crawlBeers;
+    // Your last posted night, for Log's one-tap drinks.
+    if (ids.includes(feedSessions[1].id)) return myRecentBeers;
+    return [];
+  },
+  pubs: (params) => ((params.get('id') || '').includes('pub-bodega') ? [{ id: 'pub-bodega', name: 'Bodega', city: 'Aalborg', address: null, latitude: 57.05, longitude: 9.92, place_category: 'pub', use_count: 3 }] : []),
 };
 
-module.exports = { ME, profiles, feedSessions, challenge, rpc, tables };
+module.exports = { ME, profiles, feedSessions, challenge, rpc, tables, activeSession, activeSessionBeers, LIVE_SESSION_ID };

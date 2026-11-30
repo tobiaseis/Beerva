@@ -34,16 +34,27 @@ const editSessionSource = fs.readFileSync(
   path.resolve(__dirname, '..', 'src/screens/EditSessionScreen.tsx'),
   'utf8'
 );
+// Redesign phase 4: the drink rows live on the tab receipt in log/NightTab,
+// fed by RecordScreen's handlers; the totals come from logNight.
+const nightTabSource = fs.readFileSync(
+  path.resolve(__dirname, '..', 'src/screens/log/NightTab.tsx'),
+  'utf8'
+);
+const logNightSource = fs.readFileSync(
+  path.resolve(__dirname, '..', 'src/lib/logNight.ts'),
+  'utf8'
+);
 const submissionHelperSource = fs.readFileSync(
   path.resolve(__dirname, '..', 'src/lib/beverageSubmissions.ts'),
   'utf8'
 );
 
 assert.match(
-  source,
-  /getTotalBeerQuantity/,
+  logNightSource,
+  /drinks: getTotalBeerQuantity\(counted\)/,
   'active session drink count should count quantities, not just drink rows'
 );
+assert.match(source, /summarizeNight\(sessionBeers\)/, 'the live tab totals come from the shared night summary');
 
 assert.match(
   source,
@@ -87,64 +98,68 @@ assert.match(
   'a failed quantity change should report the direction that failed'
 );
 
+assert.match(source, /onIncrement=\{incrementBeerInSession\}/, 'the live tab receives the increment handler');
 assert.match(
-  source,
-  /onPress=\{\(\) => incrementBeerInSession\(beer\)\}/,
+  nightTabSource,
+  /onPress=\{\(\) => onIncrement\?\.\(beer\)\}/,
   'each active-session drink row should wire the plus button to increment that drink'
 );
 
+assert.match(source, /onDecrement=\{decrementBeerInSession\}/, 'the live tab receives the decrement handler');
 assert.match(
-  source,
-  /onPress=\{\(\) => decrementBeerInSession\(beer\)\}/,
+  nightTabSource,
+  /onPress=\{\(\) => onDecrement\?\.\(beer\)\}/,
   'each active-session drink row should wire the minus button to decrement that drink'
 );
 
 assert.match(
-  source,
-  /<Plus color=\{colors\.primary\} size=\{15\} \/>/,
+  nightTabSource,
+  /<Plus color=\{colors\.paperInk\} size=\{15\} \/>/,
   'the increment action should use the plus icon beside the delete action'
 );
 
 assert.match(
-  source,
-  /<Minus\s+color=\{canDecrementBeerQuantity\(beer\) \? colors\.primary : colors\.textMuted\}/,
+  nightTabSource,
+  /<Minus\s+color=\{canDecrementBeerQuantity\(beer\) \? colors\.paperInk : colors\.paperMuted\}/,
   'the decrement action should use a minus icon that dims when it cannot go lower'
 );
 
 assert.match(
-  source,
+  nightTabSource,
   /disabled=\{!canDecrementBeerQuantity\(beer\)\}/,
   'the minus control should be disabled once a drink is down to a single serving'
 );
 
 assert.match(
-  source,
+  nightTabSource,
   /style=\{styles\.quantityControls\}/,
   'record drink rows should group the minus and plus controls into one stepper'
 );
 
-const recordQuantityButton = source.slice(
-  source.indexOf('  quantityButton: {'),
-  source.indexOf('  quantityButtonDisabled: {')
-);
-const editQuantityButton = editSessionSource.slice(
-  editSessionSource.indexOf('  quantityButton: {'),
-  editSessionSource.indexOf('  quantityButtonDisabled: {')
-);
-assert.equal(
-  recordQuantityButton,
-  editQuantityButton,
+// The live tab is printed on paper, so its stepper is inked differently, but
+// it is the same size and shape as the editor's, so both screens feel the same.
+const stepperGeometry = (styleSource) => {
+  const block = styleSource.slice(
+    styleSource.indexOf('  quantityButton: {'),
+    styleSource.indexOf('  quantityButtonDisabled: {')
+  );
+  return ['width', 'height', 'borderRadius', 'borderWidth'].map((key) => (block.match(new RegExp(`${key}: (\\d+)`)) || [])[1]);
+};
+assert.deepEqual(
+  stepperGeometry(nightTabSource),
+  stepperGeometry(editSessionSource),
   'the record and edit steppers should be the same control, so both screens feel the same'
 );
+assert.deepEqual(stepperGeometry(editSessionSource), ['30', '30', '15', '1']);
 
 assert.match(
-  source,
+  nightTabSource,
   /style=\{styles\.beerRowActions\}/,
   'drink row actions should group the stepper and delete controls together'
 );
 
 assert.doesNotMatch(
-  source,
+  source + nightTabSource,
   /incrementBeerLabel/,
   'the drink stepper should replace the old single-direction +1 pill'
 );
@@ -311,10 +326,18 @@ assert.doesNotMatch(
   'record screen should not use the less clear Add Booze copy'
 );
 
+// Redesign phase 4: "End night" is the brass primary action and opens the
+// publish step; the post button there ends the session. Cancelling stays a
+// separate, quieter action.
 assert.match(
   source,
-  /<AppButton\s+label="End Session"\s+variant="danger"\s+onPress=\{endSession\}\s+loading=\{ending\}\s+\/>/,
-  'normal End Session should use danger styling instead of primary styling'
+  /<AppButton\s+label="End night"\s+onPress=\{openPublish\}/,
+  'End night should be the primary action on a live night'
+);
+assert.match(
+  source,
+  /onPress=\{activeCrawl \? handleEndPubCrawl : endSession\}\s+loading=\{activeCrawl \? crawlBusy && photoWarningAction !== 'end' : ending\}/,
+  'posting from the publish step ends the session'
 );
 
 assert.match(

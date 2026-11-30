@@ -132,7 +132,7 @@ assert.match(pickerSource, /fetchMutualMateOptions/, 'picker should load mutual 
 assert.match(pickerSource, /setSessionBuddies/, 'picker should autosave selections through the RPC wrapper');
 assert.match(pickerSource, /selectedBuddyIds/, 'picker should track selected buddy ids');
 assert.match(recordScreenSource, /DrinkingBuddiesPicker/, 'record screen should render the shared drinking buddies picker');
-assert.match(recordScreenSource, /sessionId=\{activeSession\.id\}/, 'record screen should pass active session id to the picker');
+assert.match(recordScreenSource, /const renderBuddies = \(session: ActiveSession\)[\s\S]*?sessionId=\{session\.id\}/, 'record screen should pass active session id to the picker');
 assert.match(recordScreenSource, /variant="inline"/, 'record screen should render buddies as an integrated post details action');
 assert.match(recordScreenSource, /postDetailBuddies/, 'record screen should place the inline buddies action inside the post details surface');
 assert.doesNotMatch(recordScreenSource, /!\s*activeCrawl\s*\?\s*\(\s*<View style=\{styles\.postDetailBuddies\}/, 'record screen should not hide drinking buddies while a pub crawl is active');

@@ -321,7 +321,10 @@ assert.match(pubCrawlsApiSource, /excluded_from_stats/, 'pub crawl feed API shou
 const recordScreenSource = fs.readFileSync(path.resolve(__dirname, '..', recordScreenPath), 'utf8');
 assert.match(recordScreenSource, /styles\.crawlConvertButton/, 'turn-into-crawl should render as a compact button inside the locked pub card');
 assert.doesNotMatch(recordScreenSource, /<AppButton\s+label="Turn into Pub Crawl"/, 'turn-into-crawl should not be a full-width AppButton above the pub card');
-assert.match(recordScreenSource, /label="End Pub Crawl"[\s\S]*variant="danger"[\s\S]*style=\{styles\.pubCrawlEndButton\}/, 'end pub crawl should use a red-tinted danger button style');
+// Redesign phase 4: ending a crawl goes through the publish step, where the
+// brass post button finishes it. Cancelling the crawl stays a separate action.
+assert.match(recordScreenSource, /label=\{activeCrawl \? 'Post the crawl' : 'Post your night'\}[\s\S]*?onPress=\{activeCrawl \? handleEndPubCrawl : endSession\}/, 'the publish step posts the crawl through handleEndPubCrawl');
+assert.match(recordScreenSource, /onPress=\{activeCrawl \? handleCancelCrawl : cancelSession\}/, 'cancelling a crawl stays available during the night');
 assert.match(recordScreenSource, /photoWarningBypassAction/, 'pub crawl photo warning should remember when the user chose to continue without a photo');
 assert.match(recordScreenSource, /photoWarningBypassAction\.current = action/, 'continuing without a photo should bypass the next repeated warning for the same action');
 assert.match(recordScreenSource, /const notifyMatesPubCrawlStarted = async/, 'pub crawl notifications should be isolated from conversion success handling');

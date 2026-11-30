@@ -7,12 +7,11 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
-import { Beer, Camera, CheckCircle2, Clock, Download, Home, Images, LocateFixed, Lock, MapPin, MessageSquare, Minus, Plus, PlusCircle, Sparkles, Star, Trash2, X } from 'lucide-react-native';
+import { ArrowLeft, Beer, Camera, CheckCircle2, Download, Home, Images, LocateFixed, MapPin, MessageSquare, PlusCircle, Route, Sparkles, Star, X } from 'lucide-react-native';
 import * as ImagePicker from 'expo-image-picker';
 
 import { AppButton } from '../components/AppButton';
@@ -42,18 +41,14 @@ import {
 } from '../lib/sessionPhotos';
 import {
   beerDraftToPayload,
-  canDecrementBeerQuantity,
   createEmptyBeerDraft,
   getAdjustedBeerQuantity,
-  getBeerLine,
   getBeerQuantity,
   getLegacySessionBeerFields,
-  getTotalBeerQuantity,
   SessionBeer,
 } from '../lib/sessionBeers';
 import {
   BeverageSubmissionCategory,
-  getBeverageSubmissionStatusLabel,
   submitSessionBeverage,
 } from '../lib/beverageSubmissions';
 import {
@@ -90,7 +85,13 @@ import { getCurrentTimezone } from '../lib/timezone';
 import { fetchProfileStats } from '../lib/profileStatsApi';
 import { didUnlockAllTrophies, getTrophies } from '../lib/profileStats';
 import { useFocused } from '../lib/useFocused';
-import { notifyActiveSessionChanged } from '../lib/activeSessionClock';
+import { formatLiveDuration, notifyActiveSessionChanged } from '../lib/activeSessionClock';
+import { pickQuickAddDrinks, pickRecentPubs, QuickAddDrink, summarizeNight, toQuickAddDraft } from '../lib/logNight';
+import { useLogHistory } from '../lib/useLogHistory';
+import { LiveNightHeader } from './log/LiveNightHeader';
+import { NightTab } from './log/NightTab';
+import { PubChipRow } from './log/PubChipRow';
+import { QuickAddDrinks } from './log/QuickAddDrinks';
 import { useBeverageCatalog } from '../lib/beverageCatalogContext';
 import { getCurrentDeviceLocation, getPreviouslyGrantedDeviceLocation } from '../lib/deviceLocation';
 import { MentionCandidate } from '../lib/mentions';
@@ -98,9 +99,8 @@ import { notifyContentMentionsSafely } from '../lib/mentionNotifications';
 import { colors } from '../theme/colors';
 import { radius, shadows, spacing } from '../theme/layout';
 import { usePwaParityInsets } from '../theme/usePwaParityInsets';
-import { typography } from '../theme/typography';
+import { fontFamily, typography } from '../theme/typography';
 
-const beervaLogo = require('../../assets/beerva-header-logo.png');
 
 type ActiveSession = {
   id: string;
@@ -147,13 +147,6 @@ const PUB_SEARCH_MIN_LENGTH = 3;
 const NEARBY_CACHE_MIN_RESULTS = 8;
 const COMMENT_AUTOSAVE_DELAY_MS = 750;
 
-const getStartedLabel = (dateString?: string | null) => {
-  if (!dateString) return 'Started recently';
-  const date = new Date(dateString);
-  if (Number.isNaN(date.getTime())) return 'Started recently';
-  return `Started ${date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
-};
-
 const createLegacyPlaceholder = () => ({
   beer_name: 'Session in progress',
   volume: 'Pint',
@@ -187,17 +180,6 @@ const uniquePhotoUrls = (urls: Array<string | null | undefined>) => {
     seen.add(url);
     return true;
   });
-};
-
-const SubmissionStatusChip = ({ status }: { status?: SessionBeer['beverage_submission_status'] }) => {
-  const label = getBeverageSubmissionStatusLabel(status);
-  if (!label) return null;
-
-  return (
-    <View style={styles.submissionStatusChip}>
-      <Text style={styles.submissionStatusText}>{label}</Text>
-    </View>
-  );
 };
 
 export const RecordScreen = ({ navigation }: any) => {
@@ -261,6 +243,15 @@ export const RecordScreen = ({ navigation }: any) => {
   const [rouletteLoading, setRouletteLoading] = useState(false);
   const [rouletteError, setRouletteError] = useState<string | null>(null);
   const [roulettePubs, setRoulettePubs] = useState<PubRecord[]>([]);
+  // Log steps: live night by default; publishOpen shows the post review.
+  const [publishOpen, setPublishOpen] = useState(false);
+  const [captionOpen, setCaptionOpen] = useState(false);
+  const [otherDrinkOpen, setOtherDrinkOpen] = useState(false);
+  const [quickAddingKey, setQuickAddingKey] = useState<string | null>(null);
+  const [startAsCrawl, setStartAsCrawl] = useState(false);
+  const [matesNotified, setMatesNotified] = useState(false);
+  const logHistory = useLogHistory();
+  const scrollRef = useRef<ScrollView>(null);
 
   const pubSearchCache = useRef<Map<string, PubRecord[]>>(new Map());
   const pubSearchAbort = useRef<AbortController | null>(null);
@@ -459,6 +450,11 @@ export const RecordScreen = ({ navigation }: any) => {
     photoWarningBypassAction.current = null;
     lastSavedComment.current = { sessionId: null, comment: '' };
     persistedPhotoUrls.current = [];
+    setPublishOpen(false);
+    setCaptionOpen(false);
+    setOtherDrinkOpen(false);
+    setQuickAddingKey(null);
+    setMatesNotified(false);
   }, []);
 
   const fetchSessionBeers = useCallback(async (sessionId: string) => {
@@ -986,9 +982,25 @@ export const RecordScreen = ({ navigation }: any) => {
       persistedPhotoUrls.current = [];
       setPub('');
       setSelectedPub(null);
+      setPublishOpen(false);
+      setMatesNotified(true);
       hapticSuccess();
-      notifyMatesSessionStarted(session.id, user.id, session.pub_name);
-      showAlert('Session started', 'Your mates have been notified. Add drinks as you go.');
+      if (startAsCrawl) {
+        // "Make it a pub crawl" was on: convert straight away, and tell mates
+        // about the crawl instead of a plain night.
+        try {
+          const crawlState = await convertActiveSessionToPubCrawl(session.id, { session, beers: [] });
+          setActiveCrawl(crawlState);
+          setStartAsCrawl(false);
+          notifyMatesPubCrawlStarted(crawlState.crawl.id, crawlState.activeStop?.pubName || session.pub_name);
+        } catch (crawlError: any) {
+          console.error('Start as pub crawl error:', crawlError);
+          notifyMatesSessionStarted(session.id, user.id, session.pub_name);
+          showAlert('Started a normal night', 'Could not make it a pub crawl. You can still turn it into one from here.');
+        }
+      } else {
+        notifyMatesSessionStarted(session.id, user.id, session.pub_name);
+      }
     } catch (error: any) {
       console.error('Start session error:', error);
       if (error?.code === '23505') {
@@ -1014,7 +1026,6 @@ export const RecordScreen = ({ navigation }: any) => {
       });
       setActiveCrawl(crawlState);
       hapticSuccess();
-      showAlert('Pub Crawl Started', 'Your session is now a pub crawl.');
       notifyMatesPubCrawlStarted(crawlState.crawl.id, crawlState.activeStop?.pubName || activeSession.pub_name);
     } catch (error: any) {
       console.error('Convert to pub crawl error:', error);
@@ -1193,6 +1204,38 @@ export const RecordScreen = ({ navigation }: any) => {
     }
 
     syncLegacyFields(activeSession.id, nextBeers);
+  };
+
+  // One tap repeats a recent drink through the normal add path.
+  const addQuickDrink = async (drink: QuickAddDrink) => {
+    if (addingBeer || quickAddingKey) return;
+    setQuickAddingKey(drink.key);
+    try {
+      await addBeerToSession(toQuickAddDraft(drink));
+    } finally {
+      setQuickAddingKey(null);
+    }
+  };
+
+  // "End night" opens the review step; posting happens from there.
+  const openPublish = () => {
+    if (sessionBeers.length === 0) {
+      showAlert(
+        'Add a drink first',
+        activeCrawl
+          ? 'The current stop needs at least one drink before ending the crawl.'
+          : 'A session needs at least one drink before it can be posted.'
+      );
+      return;
+    }
+    saveActiveSessionComment(comment);
+    setPublishOpen(true);
+    scrollRef.current?.scrollTo({ y: 0, animated: false });
+  };
+
+  const closePublish = () => {
+    setPublishOpen(false);
+    scrollRef.current?.scrollTo({ y: 0, animated: false });
   };
 
   const loadMutualFollowers = async () => {
@@ -1858,7 +1901,6 @@ export const RecordScreen = ({ navigation }: any) => {
       resetActiveState();
       setPub('');
       hapticSuccess();
-      showAlert('Crawl Finished', 'Your pub crawl has been posted to the feed.');
       navigation.navigate('Feed', { newlyUnlockedTrophies, allTrophiesUnlocked });
     } catch (e: any) {
       hapticError();
@@ -1950,7 +1992,6 @@ export const RecordScreen = ({ navigation }: any) => {
       resetActiveState();
       setPub('');
       hapticSuccess();
-      showAlert('Posted', 'Your drinking session is now on the feed.');
       navigation.navigate('Feed', { newlyUnlockedTrophies, allTrophiesUnlocked });
     } catch (error: any) {
       console.error('End session error:', error);
@@ -1989,7 +2030,6 @@ export const RecordScreen = ({ navigation }: any) => {
     });
   };
 
-  const previewImageUri = selectedImages.length > 0 ? selectedImages[keeperIndex]?.uri : existingImageUrl;
   const selectedPhotoCountLabel = `${selectedImages.length}/${MAX_SESSION_PHOTOS}`;
   const cleanPub = pub.trim();
   const cleanCrawlPubDraft = crawlPubDraft.trim();
@@ -1999,6 +2039,18 @@ export const RecordScreen = ({ navigation }: any) => {
   const selectedPubDetail = selectedPub ? formatPubDetail(selectedPub) : '';
   const crawlSelectedPub = selectedPub && labelsMatchPub(cleanCrawlPubDraft, selectedPub) ? selectedPub : null;
   const crawlSelectedPubDetail = crawlSelectedPub ? formatPubDetail(crawlSelectedPub) : '';
+  const quickAddDrinks = useMemo(
+    () => pickQuickAddDrinks(sessionBeers, logHistory.beers, catalog),
+    [catalog, logHistory.beers, sessionBeers]
+  );
+  const recentPubs = useMemo(
+    () => pickRecentPubs(logHistory.sessions, logHistory.pubsById),
+    [logHistory]
+  );
+  const nightTotals = useMemo(() => summarizeNight(sessionBeers), [sessionBeers]);
+  const showDrinkForm = otherDrinkOpen || quickAddDrinks.length === 0;
+  const crawlStopNumber = activeCrawl?.activeStop?.stopOrder || 1;
+  const nightStartedAt = activeCrawl?.crawl.startedAt || activeSession?.started_at || null;
 
   const renderAddPlaceFooter = (draft: string, target: PubDraftTarget) => {
     const matchedSelection = selectedPub && labelsMatchPub(draft, selectedPub);
@@ -2036,23 +2088,269 @@ export const RecordScreen = ({ navigation }: any) => {
     );
   }
 
-  return (
-    <ScrollView
-      style={styles.container}
-      contentContainerStyle={[styles.scrollContent, { paddingBottom: tabContentPaddingBottom }]}
-      contentInsetAdjustmentBehavior="automatic"
-      keyboardShouldPersistTaps="always"
-      nestedScrollEnabled
-    >
-      <View style={[styles.header, { paddingTop: screenTopBarPaddingTop }]}>
-        <Text style={typography.h2}>{activeSession ? 'Drinking Session' : 'Start Session'}</Text>
+  // Caption with mentions. Lives on the publish step, and stays reachable
+  // during the night: a crawl captions each stop before moving on.
+  const renderCaptionComposer = () => (
+    <View style={styles.captionBlock}>
+      <Text style={styles.sectionLabel}>{activeCrawl ? `Caption for stop ${crawlStopNumber}` : 'Caption'}</Text>
+      <View style={[styles.commentContainer, commentFocus.focused ? styles.inputFocused : null]}>
+        <MessageSquare color={colors.textMuted} size={20} />
+        <MentionComposer
+          containerStyle={styles.commentMentionComposer}
+          inputStyle={styles.commentInput}
+          value={comment}
+          onChangeText={setComment}
+          mentions={postMentions}
+          onMentionsChange={setPostMentions}
+          currentUserId={activeSession?.user_id || null}
+          placeholder="How was it? Tag your mates with @"
+          placeholderTextColor={colors.textMuted}
+          multiline
+          maxLength={220}
+          textAlignVertical="top"
+          onFocus={commentFocus.onFocus}
+          onBlur={() => {
+            commentFocus.onBlur();
+            saveActiveSessionComment(comment);
+          }}
+        />
       </View>
+      <Text style={styles.characterCount}>{comment.length}/220</Text>
+    </View>
+  );
 
-      <View style={styles.content}>
-        {!activeSession ? (
+  const renderPhotoStrip = () => (selectedImages.length > 0 ? (
+    <View style={styles.photoStripBlock}>
+      <View style={styles.photoStripHeader}>
+        <Text style={styles.photoStripTitle}>Photos tonight</Text>
+        <Text style={styles.photoStripCount}>{selectedPhotoCountLabel}</Text>
+      </View>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.photoStripContent}
+      >
+        {selectedImages.map((image, index) => {
+          const isKeeper = index === keeperIndex;
+          return (
+            <View
+              key={`${image.uri}-${index}`}
+              style={[styles.photoTile, isKeeper ? styles.photoTileKeeper : null]}
+            >
+              <TouchableOpacity
+                style={styles.photoTileImageAction}
+                onLongPress={() => openPhotoSaveSheet(image)}
+                disabled={savingPhoto || savingDevicePhoto}
+                activeOpacity={0.88}
+                accessibilityRole="button"
+                accessibilityLabel={`Photo ${index + 1}`}
+                accessibilityHint="Long press to save this photo to your phone."
+              >
+                <Image source={{ uri: image.uri }} style={styles.photoTileImage} />
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.keeperButton, isKeeper ? styles.keeperButtonActive : null]}
+                onPress={() => chooseKeeperImage(index)}
+                disabled={savingPhoto}
+                activeOpacity={0.78}
+                accessibilityRole="button"
+                accessibilityLabel={`Make photo ${index + 1} the keeper`}
+              >
+                <Star
+                  color={isKeeper ? colors.background : colors.primary}
+                  fill={isKeeper ? colors.background : 'transparent'}
+                  size={15}
+                />
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.removePhotoChip}
+                onPress={() => removeSelectedImage(index)}
+                disabled={savingPhoto}
+                activeOpacity={0.78}
+                accessibilityRole="button"
+                accessibilityLabel={`Remove photo ${index + 1}`}
+              >
+                <X color={colors.background} size={14} />
+              </TouchableOpacity>
+            </View>
+          );
+        })}
+        {selectedImages.length < MAX_SESSION_PHOTOS ? (
+          <TouchableOpacity
+            style={styles.addPhotoTile}
+            onPress={() => setPhotoChoiceVisible(true)}
+            disabled={savingPhoto}
+            activeOpacity={0.76}
+            accessibilityRole="button"
+            accessibilityLabel="Add another session photo"
+          >
+            <PlusCircle color={colors.primary} size={22} />
+          </TouchableOpacity>
+        ) : null}
+      </ScrollView>
+      <Text style={styles.photoKeeperHint}>Starred photo stays. Others disappear after 24 hours.</Text>
+    </View>
+  ) : null);
+
+  const renderBuddies = (session: ActiveSession) => (
+    <View style={styles.postDetailBuddies}>
+      <DrinkingBuddiesPicker
+        sessionId={session.id}
+        disabled={ending || cancelling || crawlBusy}
+        variant="inline"
+      />
+    </View>
+  );
+
+  const renderIdle = () => (
+    <View style={styles.idle}>
+      <Text style={styles.heroTitle}>Start a night</Text>
+      <View style={styles.introRow}>
+        <Text style={styles.introTitle}>Where are you drinking?</Text>
+        <TouchableOpacity
+          style={[styles.nearbyButton, locatingPubs ? styles.nearbyButtonActive : null]}
+          onPress={useNearbyPubs}
+          disabled={locatingPubs}
+          activeOpacity={0.76}
+        >
+          {locatingPubs ? (
+            <ActivityIndicator color={colors.primary} size="small" />
+          ) : (
+            <LocateFixed color={colors.primary} size={17} />
+          )}
+          <Text style={styles.nearbyButtonText}>{locatingPubs ? 'Looking' : 'Nearby'}</Text>
+        </TouchableOpacity>
+      </View>
+      <AutocompleteInput
+        value={pub}
+        onChangeText={(text) => {
+          setPub(text);
+          setSelectedPub(null);
+        }}
+        onSelectItem={selectPubLabel}
+        data={pubOptionLabels}
+        placeholder="Search pub"
+        icon={<MapPin color={colors.textMuted} size={20} />}
+        footer={addPubFooter}
+        containerStyle={styles.idleSearch}
+      />
+      <PubChipRow
+        title="Nearby"
+        pubs={nearbyQuickPubs}
+        selectedPubId={selectedPub?.id}
+        onSelect={selectPubRecord}
+      />
+      {!cleanPub ? (
+        <PubChipRow
+          title="Your recent pubs"
+          pubs={recentPubs}
+          selectedPubId={selectedPub?.id}
+          onSelect={selectPubRecord}
+        />
+      ) : null}
+      {selectedPub ? (
+        <View style={styles.selectedPubBox}>
+          <CheckCircle2 color={colors.success} size={18} />
+          <View style={styles.selectedPubText}>
+            <Text style={styles.selectedPubName} numberOfLines={1}>{formatPubLabel(selectedPub)}</Text>
+            {selectedPubDetail ? (
+              <Text style={styles.selectedPubDetail} numberOfLines={1}>{selectedPubDetail}</Text>
+            ) : null}
+          </View>
+        </View>
+      ) : pubSearching ? (
+        <Text style={styles.pubSearchHint}>Searching pubs...</Text>
+      ) : pubRefreshingNearby ? (
+        <Text style={styles.pubSearchHint}>Checking nearby pubs...</Text>
+      ) : pubSearchError ? (
+        <Text style={styles.pubSearchError} numberOfLines={3}>{pubSearchError}</Text>
+      ) : (cleanPub.length >= 2 && pubOptions.length === 0 && !userLocation && !hasExactPubOption) ? (
+        <Text style={styles.pubSearchHint}>No match found. Tap "Nearby" for location-based discovery, or add the pub below.</Text>
+      ) : null}
+
+      <TouchableOpacity
+        style={styles.crawlToggle}
+        onPress={() => setStartAsCrawl((current) => !current)}
+        activeOpacity={0.78}
+        accessibilityRole="switch"
+        accessibilityState={{ checked: startAsCrawl }}
+        accessibilityLabel="Make it a pub crawl"
+      >
+        <Route color={startAsCrawl ? colors.primary : colors.textMuted} size={20} />
+        <View style={styles.crawlToggleText}>
+          <Text style={styles.crawlToggleTitle}>Make it a pub crawl</Text>
+          <Text style={styles.crawlToggleHint}>Every bar becomes a stop on one post.</Text>
+        </View>
+        <View style={[styles.switchTrack, startAsCrawl ? styles.switchTrackOn : null]}>
+          <View style={[styles.switchKnob, startAsCrawl ? styles.switchKnobOn : null]} />
+        </View>
+      </TouchableOpacity>
+
+      <AppButton label={startAsCrawl ? 'Start the crawl' : 'Start the night'} onPress={startSession} loading={starting} />
+      <TouchableOpacity
+        style={[styles.rouletteCta, rouletteLoading || starting ? styles.rouletteCtaDisabled : null]}
+        onPress={openPubRoulette}
+        disabled={rouletteLoading || starting}
+        activeOpacity={0.78}
+      >
+        <View style={styles.rouletteCtaColorRail}>
+          <View style={[styles.rouletteCtaRailSegment, styles.rouletteCtaRailRed]} />
+          <View style={[styles.rouletteCtaRailSegment, styles.rouletteCtaRailGold]} />
+          <View style={[styles.rouletteCtaRailSegment, styles.rouletteCtaRailBlue]} />
+          <View style={[styles.rouletteCtaRailSegment, styles.rouletteCtaRailGreen]} />
+          <View style={[styles.rouletteCtaRailSegment, styles.rouletteCtaRailPurple]} />
+        </View>
+        <View style={styles.rouletteCtaIcon}>
+          {rouletteLoading ? (
+            <ActivityIndicator color={colors.primary} size="small" />
+          ) : (
+            <Sparkles color={colors.primary} size={22} />
+          )}
+        </View>
+        <View style={styles.rouletteCtaText}>
+          <Text style={styles.rouletteCtaKicker}>Beer Roulette</Text>
+          <Text style={styles.rouletteCtaTitle}>Don't know where to beer?</Text>
+          <Text style={styles.rouletteCtaSubtitle}>Let the wheel decide</Text>
+        </View>
+        <View style={styles.rouletteCtaJackpot}>
+          <Text style={styles.rouletteCtaJackpotText}>777</Text>
+        </View>
+      </TouchableOpacity>
+    </View>
+  );
+
+  const renderLive = (session: ActiveSession) => (
+    <View style={styles.live}>
+      <LiveNightHeader
+        pubName={session.pub_name}
+        startedAt={nightStartedAt}
+        stopLabel={activeCrawl ? `Pub crawl, stop ${crawlStopNumber}` : null}
+        note={matesNotified ? 'Your mates know you\'re out.' : null}
+        aside={!activeCrawl ? (
+          <TouchableOpacity
+            style={[
+              styles.crawlConvertButton,
+              convertingCrawl ? styles.crawlConvertButtonDisabled : null,
+            ]}
+            onPress={() => turnIntoPubCrawl()}
+            disabled={convertingCrawl}
+            activeOpacity={0.78}
+            accessibilityRole="button"
+            accessibilityLabel="Turn into pub crawl"
+          >
+            {convertingCrawl ? (
+              <ActivityIndicator color={colors.primary} size="small" />
+            ) : (
+              <Route color={colors.primary} size={20} />
+            )}
+            <Text style={styles.crawlConvertLabel}>Make it a crawl</Text>
+          </TouchableOpacity>
+        ) : null}
+      >
+        {activeCrawl && crawlPubAction === 'change' ? (
           <Surface style={styles.formSurface}>
             <View style={styles.introRow}>
-              <Text style={styles.introTitle}>Where are you drinking?</Text>
+              <Text style={styles.sectionLabel}>Change current pub</Text>
               <TouchableOpacity
                 style={[styles.nearbyButton, locatingPubs ? styles.nearbyButtonActive : null]}
                 onPress={useNearbyPubs}
@@ -2068,487 +2366,279 @@ export const RecordScreen = ({ navigation }: any) => {
               </TouchableOpacity>
             </View>
             <AutocompleteInput
-              value={pub}
+              value={crawlPubDraft}
               onChangeText={(text) => {
-                setPub(text);
+                setCrawlPubDraft(text);
                 setSelectedPub(null);
               }}
-              onSelectItem={selectPubLabel}
+              onSelectItem={selectCrawlPubLabel}
               data={pubOptionLabels}
               placeholder="Search pub"
               icon={<MapPin color={colors.textMuted} size={20} />}
-              footer={addPubFooter}
+              footer={addCrawlPubFooter}
             />
-            {nearbyQuickPubs.length > 0 ? (
-              <View style={styles.quickPubList}>
-                {nearbyQuickPubs.map((pubRecord) => (
-                  <TouchableOpacity
-                    key={pubRecord.id}
-                    style={styles.quickPubChip}
-                    onPress={() => selectPubRecord(pubRecord)}
-                    activeOpacity={0.76}
-                  >
-                    <Text style={styles.quickPubText} numberOfLines={1}>{formatPubLabel(pubRecord)}</Text>
-                  </TouchableOpacity>
-                ))}
-              </View>
-            ) : null}
-            {selectedPub ? (
+            {crawlSelectedPub ? (
               <View style={styles.selectedPubBox}>
                 <CheckCircle2 color={colors.success} size={18} />
                 <View style={styles.selectedPubText}>
-                  <Text style={styles.selectedPubName} numberOfLines={1}>{formatPubLabel(selectedPub)}</Text>
-                  {selectedPubDetail ? (
-                    <Text style={styles.selectedPubDetail} numberOfLines={1}>{selectedPubDetail}</Text>
+                  <Text style={styles.selectedPubName} numberOfLines={1}>{formatPubLabel(crawlSelectedPub)}</Text>
+                  {crawlSelectedPubDetail ? (
+                    <Text style={styles.selectedPubDetail} numberOfLines={1}>{crawlSelectedPubDetail}</Text>
                   ) : null}
                 </View>
               </View>
-            ) : pubSearching ? (
-              <Text style={styles.pubSearchHint}>Searching pubs...</Text>
-            ) : pubRefreshingNearby ? (
-              <Text style={styles.pubSearchHint}>Checking nearby pubs...</Text>
-            ) : pubSearchError ? (
-              <Text style={styles.pubSearchError} numberOfLines={3}>{pubSearchError}</Text>
-            ) : (cleanPub.length >= 2 && pubOptions.length === 0 && !userLocation && !hasExactPubOption) ? (
-              <Text style={styles.pubSearchHint}>No match found. Tap "Nearby" for location-based discovery, or add the pub below.</Text>
             ) : null}
-            <AppButton label="Start Session" onPress={startSession} loading={starting} />
-            <TouchableOpacity
-              style={[styles.rouletteCta, rouletteLoading || starting ? styles.rouletteCtaDisabled : null]}
-              onPress={openPubRoulette}
-              disabled={rouletteLoading || starting}
-              activeOpacity={0.78}
-            >
-              <View style={styles.rouletteCtaColorRail}>
-                <View style={[styles.rouletteCtaRailSegment, styles.rouletteCtaRailRed]} />
-                <View style={[styles.rouletteCtaRailSegment, styles.rouletteCtaRailGold]} />
-                <View style={[styles.rouletteCtaRailSegment, styles.rouletteCtaRailBlue]} />
-                <View style={[styles.rouletteCtaRailSegment, styles.rouletteCtaRailGreen]} />
-                <View style={[styles.rouletteCtaRailSegment, styles.rouletteCtaRailPurple]} />
-              </View>
-              <View style={styles.rouletteCtaIcon}>
-                {rouletteLoading ? (
-                  <ActivityIndicator color={colors.primary} size="small" />
-                ) : (
-                  <Sparkles color={colors.primary} size={22} />
-                )}
-              </View>
-              <View style={styles.rouletteCtaText}>
-                <Text style={styles.rouletteCtaKicker}>Beer Roulette</Text>
-                <Text style={styles.rouletteCtaTitle}>Don't know where to beer?</Text>
-                <Text style={styles.rouletteCtaSubtitle}>Let the wheel decide</Text>
-              </View>
-              <View style={styles.rouletteCtaJackpot}>
-                <Text style={styles.rouletteCtaJackpotText}>777</Text>
-              </View>
-            </TouchableOpacity>
-          </Surface>
-        ) : (
-          <>
-            <Surface style={styles.lockedPubSurface}>
-              <View style={styles.lockedPubHeader}>
-                <View style={styles.lockedPubIcon}>
-                  <Lock color={colors.primary} size={20} />
-                </View>
-                <View style={styles.lockedPubText}>
-                  <Text style={styles.lockedPubLabel}>
-                    {activeCrawl ? `Stop ${activeCrawl.activeStop?.stopOrder || 1}` : 'Drinking at'}
-                  </Text>
-                  <Text style={styles.lockedPubName}>{activeSession.pub_name}</Text>
-                </View>
-                {!activeCrawl ? (
-                  <TouchableOpacity
-                    style={[
-                      styles.crawlConvertButton,
-                      convertingCrawl ? styles.crawlConvertButtonDisabled : null,
-                    ]}
-                    onPress={turnIntoPubCrawl}
-                    disabled={convertingCrawl}
-                    activeOpacity={0.78}
-                    accessibilityRole="button"
-                    accessibilityLabel="Turn into pub crawl"
-                  >
-                    {convertingCrawl ? (
-                      <ActivityIndicator color={colors.primary} size="small" />
-                    ) : (
-                      <Sparkles color={colors.primary} size={22} />
-                    )}
-                    <Text style={styles.crawlConvertKicker}>Turn into</Text>
-                    <Text style={styles.crawlConvertLabel}>Pub Crawl</Text>
-                  </TouchableOpacity>
-                ) : null}
-              </View>
-              
-              {activeCrawl && crawlPubAction === 'change' ? (
-                <View style={styles.crawlPubEditContainer}>
-                  <View style={styles.introRow}>
-                    <Text style={styles.sectionLabel}>Change Current Pub</Text>
-                    <TouchableOpacity
-                      style={[styles.nearbyButton, locatingPubs ? styles.nearbyButtonActive : null]}
-                      onPress={useNearbyPubs}
-                      disabled={locatingPubs}
-                      activeOpacity={0.76}
-                    >
-                      {locatingPubs ? (
-                        <ActivityIndicator color={colors.primary} size="small" />
-                      ) : (
-                        <LocateFixed color={colors.primary} size={17} />
-                      )}
-                      <Text style={styles.nearbyButtonText}>{locatingPubs ? 'Looking' : 'Nearby'}</Text>
-                    </TouchableOpacity>
-                  </View>
-                  <AutocompleteInput
-                    value={crawlPubDraft}
-                    onChangeText={(text) => {
-                      setCrawlPubDraft(text);
-                      setSelectedPub(null);
-                    }}
-                    onSelectItem={selectCrawlPubLabel}
-                    data={pubOptionLabels}
-                    placeholder="Search pub"
-                    icon={<MapPin color={colors.textMuted} size={20} />}
-                    footer={addCrawlPubFooter}
-                  />
-                  {crawlSelectedPub ? (
-                    <View style={styles.selectedPubBox}>
-                      <CheckCircle2 color={colors.success} size={18} />
-                      <View style={styles.selectedPubText}>
-                        <Text style={styles.selectedPubName} numberOfLines={1}>{formatPubLabel(crawlSelectedPub)}</Text>
-                        {crawlSelectedPubDetail ? (
-                          <Text style={styles.selectedPubDetail} numberOfLines={1}>{crawlSelectedPubDetail}</Text>
-                        ) : null}
-                      </View>
-                    </View>
-                  ) : null}
-                  <View style={styles.crawlPubEditActions}>
-                    <TouchableOpacity onPress={() => { setCrawlPubAction(null); setSelectedPub(null); }} style={styles.cancelButton}>
-                      <Text style={styles.cancelText}>Cancel</Text>
-                    </TouchableOpacity>
-                    <View style={styles.endButtonWrap}>
-                      <AppButton label="Save" onPress={handleChangeCurrentCrawlPub} loading={crawlBusy} />
-                    </View>
-                  </View>
-                </View>
-              ) : activeCrawl && !crawlPubAction ? (
-                <TouchableOpacity onPress={() => openCrawlPubAction('change', activeSession.pub_name)} style={styles.changePubButton}>
-                  <Text style={styles.changePubText}>Change Pub</Text>
-                </TouchableOpacity>
-              ) : null}
-
-              {!activeCrawl || !crawlPubAction ? (
-                <View style={styles.startedRow}>
-                  <Clock color={colors.textMuted} size={15} />
-                  <Text style={styles.startedText}>{getStartedLabel(activeSession.started_at)}</Text>
-                </View>
-              ) : null}
-            </Surface>
-
-            {activeCrawl && crawlPubAction === 'next' ? (
-              <Surface style={styles.formSurface}>
-                <View style={styles.introRow}>
-                  <Text style={styles.sectionTitle}>Where to next?</Text>
-                  <TouchableOpacity
-                    style={[styles.nearbyButton, locatingPubs ? styles.nearbyButtonActive : null]}
-                    onPress={useNearbyPubs}
-                    disabled={locatingPubs}
-                    activeOpacity={0.76}
-                  >
-                    {locatingPubs ? (
-                      <ActivityIndicator color={colors.primary} size="small" />
-                    ) : (
-                      <LocateFixed color={colors.primary} size={17} />
-                    )}
-                    <Text style={styles.nearbyButtonText}>{locatingPubs ? 'Looking' : 'Nearby'}</Text>
-                  </TouchableOpacity>
-                </View>
-                <AutocompleteInput
-                  value={crawlPubDraft}
-                  onChangeText={(text) => {
-                    setCrawlPubDraft(text);
-                    setSelectedPub(null);
-                  }}
-                  onSelectItem={selectCrawlPubLabel}
-                  data={pubOptionLabels}
-                  placeholder="Search next pub"
-                  icon={<MapPin color={colors.textMuted} size={20} />}
-                  footer={addCrawlPubFooter}
-                />
-                {crawlSelectedPub ? (
-                  <View style={styles.selectedPubBox}>
-                    <CheckCircle2 color={colors.success} size={18} />
-                    <View style={styles.selectedPubText}>
-                      <Text style={styles.selectedPubName} numberOfLines={1}>{formatPubLabel(crawlSelectedPub)}</Text>
-                      {crawlSelectedPubDetail ? (
-                        <Text style={styles.selectedPubDetail} numberOfLines={1}>{crawlSelectedPubDetail}</Text>
-                      ) : null}
-                    </View>
-                  </View>
-                ) : pubSearching ? (
-                  <Text style={styles.pubSearchHint}>Searching pubs...</Text>
-                ) : pubRefreshingNearby ? (
-                  <Text style={styles.pubSearchHint}>Checking nearby pubs...</Text>
-                ) : pubSearchError ? (
-                  <Text style={styles.pubSearchError} numberOfLines={3}>{pubSearchError}</Text>
-                ) : null}
-                <View style={styles.crawlPubEditActions}>
-                  <TouchableOpacity onPress={() => { photoWarningBypassAction.current = null; setCrawlPubAction(null); setSelectedPub(null); }} style={styles.cancelButton}>
-                    <Text style={styles.cancelText}>Cancel</Text>
-                  </TouchableOpacity>
-                  <View style={styles.endButtonWrap}>
-                    <AppButton label="Start Next Stop" onPress={handleNextCrawlStop} loading={crawlBusy} />
-                  </View>
-                </View>
-              </Surface>
-            ) : null}
-
-            <Surface style={styles.formSurface}>
-              <View style={styles.sectionHeader}>
-                <Text style={styles.sectionTitle}>Drinks</Text>
-                <Text style={styles.sectionMeta}>{getTotalBeerQuantity(sessionBeers)}</Text>
-              </View>
-
-              {sessionBeers.length === 0 ? (
-                <View style={styles.emptyBeerList}>
-                  <Beer color={colors.textMuted} size={24} />
-                  <Text style={styles.emptyBeerText}>No drinks added yet.</Text>
-                </View>
-              ) : (
-                <View style={styles.beerList}>
-                  {sessionBeers.map((beer) => (
-                    <View key={beer.id || `${beer.beer_name}-${beer.consumed_at}`} style={styles.beerRow}>
-                      <Image source={beervaLogo} style={styles.beerRowLogo} />
-                      <View style={styles.beerRowText}>
-                        <Text style={styles.beerRowTitle}>{beer.beer_name}</Text>
-                        <View style={styles.beerRowMetaLine}>
-                          <Text style={styles.beerRowMeta}>{getBeerLine(beer)}</Text>
-                          <SubmissionStatusChip status={beer.beverage_submission_status} />
-                        </View>
-                      </View>
-                      <View style={styles.beerRowActions}>
-                        <View style={styles.quantityControls}>
-                          <TouchableOpacity
-                            style={[
-                              styles.quantityButton,
-                              canDecrementBeerQuantity(beer) ? null : styles.quantityButtonDisabled,
-                            ]}
-                            onPress={() => decrementBeerInSession(beer)}
-                            disabled={!canDecrementBeerQuantity(beer)}
-                            hitSlop={{ top: 8, right: 2, bottom: 8, left: 8 }}
-                            accessibilityRole="button"
-                            accessibilityLabel={`Remove one ${beer.beer_name}`}
-                            accessibilityState={{ disabled: !canDecrementBeerQuantity(beer) }}
-                          >
-                            <Minus
-                              color={canDecrementBeerQuantity(beer) ? colors.primary : colors.textMuted}
-                              size={15}
-                            />
-                          </TouchableOpacity>
-                          <TouchableOpacity
-                            style={styles.quantityButton}
-                            onPress={() => incrementBeerInSession(beer)}
-                            hitSlop={{ top: 8, right: 3, bottom: 8, left: 2 }}
-                            accessibilityRole="button"
-                            accessibilityLabel={`Add one more ${beer.beer_name}`}
-                          >
-                            <Plus color={colors.primary} size={15} />
-                          </TouchableOpacity>
-                        </View>
-                        <TouchableOpacity
-                          style={styles.removeBeerButton}
-                          onPress={() => removeBeerFromSession(beer)}
-                          hitSlop={{ top: 8, right: 8, bottom: 8, left: 3 }}
-                          accessibilityRole="button"
-                          accessibilityLabel={`Remove ${beer.beer_name}`}
-                        >
-                          <Trash2 color={colors.danger} size={16} />
-                        </TouchableOpacity>
-                      </View>
-                    </View>
-                  ))}
-                </View>
-              )}
-
-              <BeerDraftForm
-                draft={beerDraft}
-                onChange={setBeerDraft}
-                onSubmit={addBeerToSession}
-                onSubmitUnknown={submitUnknownBeerToSession}
-                submitLabel="Add Drink"
-                loading={addingBeer}
-              />
-            </Surface>
-
-            <ChugBottleButton onPress={openChugFlow} />
-
-            <Surface style={styles.formSurface}>
-              <Text style={styles.sectionTitle}>Post Details</Text>
-
-              <Text style={styles.sectionLabel}>Comment</Text>
-              <View style={[styles.commentContainer, commentFocus.focused ? styles.inputFocused : null]}>
-                <MessageSquare color={colors.textMuted} size={20} />
-                <MentionComposer
-                  containerStyle={styles.commentMentionComposer}
-                  inputStyle={styles.commentInput}
-                  value={comment}
-                  onChangeText={setComment}
-                  mentions={postMentions}
-                  onMentionsChange={setPostMentions}
-                  currentUserId={activeSession?.user_id || null}
-                  placeholder="Add a tasting note, rating, or story..."
-                  placeholderTextColor={colors.textMuted}
-                  multiline
-                  maxLength={220}
-                  textAlignVertical="top"
-                  onFocus={commentFocus.onFocus}
-                  onBlur={() => {
-                    commentFocus.onBlur();
-                    saveActiveSessionComment(comment);
-                  }}
-                />
-              </View>
-              <Text style={styles.characterCount}>{comment.length}/220</Text>
-
-              <TouchableOpacity
-                style={[styles.photoButton, savingPhoto ? styles.photoButtonSaving : null]}
-                onPress={() => setPhotoChoiceVisible(true)}
-                disabled={savingPhoto}
-                activeOpacity={0.76}
-              >
-                {previewImageUri ? (
-                  <Image source={{ uri: previewImageUri }} style={styles.imagePreview} />
-                ) : (
-                  <>
-                    <Camera color={colors.primary} size={24} />
-                    <Text style={styles.photoText}>Add Photo</Text>
-                  </>
-                )}
-                {savingPhoto ? (
-                  <View style={styles.photoSavingOverlay}>
-                    <ActivityIndicator color={colors.background} size="small" />
-                    <Text style={styles.photoSavingText}>Saving photo...</Text>
-                  </View>
-                ) : null}
+            <View style={styles.crawlPubEditActions}>
+              <TouchableOpacity onPress={() => { setCrawlPubAction(null); setSelectedPub(null); }} style={styles.cancelButton}>
+                <Text style={styles.cancelText}>Cancel</Text>
               </TouchableOpacity>
-
-              {selectedImages.length > 0 ? (
-                <View style={styles.photoStripBlock}>
-                  <View style={styles.photoStripHeader}>
-                    <Text style={styles.photoStripTitle}>Session photos</Text>
-                    <Text style={styles.photoStripCount}>{selectedPhotoCountLabel}</Text>
-                  </View>
-                  <ScrollView
-                    horizontal
-                    showsHorizontalScrollIndicator={false}
-                    contentContainerStyle={styles.photoStripContent}
-                  >
-                    {selectedImages.map((image, index) => {
-                      const isKeeper = index === keeperIndex;
-                      return (
-                        <View
-                          key={`${image.uri}-${index}`}
-                          style={[styles.photoTile, isKeeper ? styles.photoTileKeeper : null]}
-                        >
-                          <TouchableOpacity
-                            style={styles.photoTileImageAction}
-                            onLongPress={() => openPhotoSaveSheet(image)}
-                            disabled={savingPhoto || savingDevicePhoto}
-                            activeOpacity={0.88}
-                            accessibilityRole="button"
-                            accessibilityLabel={`Photo ${index + 1}`}
-                            accessibilityHint="Long press to save this photo to your phone."
-                          >
-                            <Image source={{ uri: image.uri }} style={styles.photoTileImage} />
-                          </TouchableOpacity>
-                          <TouchableOpacity
-                            style={[styles.keeperButton, isKeeper ? styles.keeperButtonActive : null]}
-                            onPress={() => chooseKeeperImage(index)}
-                            disabled={savingPhoto}
-                            activeOpacity={0.78}
-                            accessibilityRole="button"
-                            accessibilityLabel={`Make photo ${index + 1} the keeper`}
-                          >
-                            <Star
-                              color={isKeeper ? colors.background : colors.primary}
-                              fill={isKeeper ? colors.background : 'transparent'}
-                              size={15}
-                            />
-                          </TouchableOpacity>
-                          <TouchableOpacity
-                            style={styles.removePhotoChip}
-                            onPress={() => removeSelectedImage(index)}
-                            disabled={savingPhoto}
-                            activeOpacity={0.78}
-                            accessibilityRole="button"
-                            accessibilityLabel={`Remove photo ${index + 1}`}
-                          >
-                            <X color={colors.background} size={14} />
-                          </TouchableOpacity>
-                        </View>
-                      );
-                    })}
-                    {selectedImages.length < MAX_SESSION_PHOTOS ? (
-                      <TouchableOpacity
-                        style={styles.addPhotoTile}
-                        onPress={() => setPhotoChoiceVisible(true)}
-                        disabled={savingPhoto}
-                        activeOpacity={0.76}
-                        accessibilityRole="button"
-                        accessibilityLabel="Add another session photo"
-                      >
-                        <PlusCircle color={colors.primary} size={22} />
-                      </TouchableOpacity>
-                    ) : null}
-                  </ScrollView>
-                  <Text style={styles.photoKeeperHint}>Starred photo stays. Others disappear after 24 hours.</Text>
-                </View>
-              ) : null}
-
-              <View style={styles.postDetailBuddies}>
-                <DrinkingBuddiesPicker
-                  sessionId={activeSession.id}
-                  disabled={ending || cancelling || crawlBusy}
-                  variant="inline"
-                />
+              <View style={styles.endButtonWrap}>
+                <AppButton label="Save" onPress={handleChangeCurrentCrawlPub} loading={crawlBusy} />
               </View>
+            </View>
+          </Surface>
+        ) : activeCrawl && !crawlPubAction ? (
+          <TouchableOpacity onPress={() => openCrawlPubAction('change', session.pub_name)} style={styles.changePubButton}>
+            <Text style={styles.changePubText}>Wrong pub? Change it</Text>
+          </TouchableOpacity>
+        ) : null}
+      </LiveNightHeader>
 
-              {activeCrawl && crawlPubAction !== 'next' ? (
-                <View style={{ marginBottom: 12 }}>
-                  <AppButton label="Move to next bar" onPress={handleNextCrawlStop} loading={crawlBusy} />
-                </View>
-              ) : null}
-
-              <View style={styles.endActions}>
-                <TouchableOpacity
-                  style={styles.cancelButton}
-                  onPress={activeCrawl ? handleCancelCrawl : cancelSession}
-                  disabled={cancelling}
-                  activeOpacity={0.76}
-                >
-                  <Text style={styles.cancelText}>{cancelling ? 'Cancelling...' : 'Cancel'}</Text>
-                </TouchableOpacity>
-                <View style={styles.endButtonWrap}>
-                  {activeCrawl ? (
-                    <AppButton
-                      label="End Pub Crawl"
-                      variant="danger"
-                      style={styles.pubCrawlEndButton}
-                      onPress={handleEndPubCrawl}
-                      loading={crawlBusy && photoWarningAction !== 'end'}
-                    />
-                  ) : (
-                    <AppButton
-                      label="End Session"
-                      variant="danger"
-                      onPress={endSession}
-                      loading={ending}
-                    />
-                  )}
-                </View>
+      {activeCrawl && crawlPubAction === 'next' ? (
+        <Surface style={styles.formSurface}>
+          <View style={styles.introRow}>
+            <Text style={styles.sectionTitle}>Where to next?</Text>
+            <TouchableOpacity
+              style={[styles.nearbyButton, locatingPubs ? styles.nearbyButtonActive : null]}
+              onPress={useNearbyPubs}
+              disabled={locatingPubs}
+              activeOpacity={0.76}
+            >
+              {locatingPubs ? (
+                <ActivityIndicator color={colors.primary} size="small" />
+              ) : (
+                <LocateFixed color={colors.primary} size={17} />
+              )}
+              <Text style={styles.nearbyButtonText}>{locatingPubs ? 'Looking' : 'Nearby'}</Text>
+            </TouchableOpacity>
+          </View>
+          <AutocompleteInput
+            value={crawlPubDraft}
+            onChangeText={(text) => {
+              setCrawlPubDraft(text);
+              setSelectedPub(null);
+            }}
+            onSelectItem={selectCrawlPubLabel}
+            data={pubOptionLabels}
+            placeholder="Search next pub"
+            icon={<MapPin color={colors.textMuted} size={20} />}
+            footer={addCrawlPubFooter}
+          />
+          {crawlSelectedPub ? (
+            <View style={styles.selectedPubBox}>
+              <CheckCircle2 color={colors.success} size={18} />
+              <View style={styles.selectedPubText}>
+                <Text style={styles.selectedPubName} numberOfLines={1}>{formatPubLabel(crawlSelectedPub)}</Text>
+                {crawlSelectedPubDetail ? (
+                  <Text style={styles.selectedPubDetail} numberOfLines={1}>{crawlSelectedPubDetail}</Text>
+                ) : null}
               </View>
-            </Surface>
+            </View>
+          ) : pubSearching ? (
+            <Text style={styles.pubSearchHint}>Searching pubs...</Text>
+          ) : pubRefreshingNearby ? (
+            <Text style={styles.pubSearchHint}>Checking nearby pubs...</Text>
+          ) : pubSearchError ? (
+            <Text style={styles.pubSearchError} numberOfLines={3}>{pubSearchError}</Text>
+          ) : null}
+          <View style={styles.crawlPubEditActions}>
+            <TouchableOpacity onPress={() => { photoWarningBypassAction.current = null; setCrawlPubAction(null); setSelectedPub(null); }} style={styles.cancelButton}>
+              <Text style={styles.cancelText}>Cancel</Text>
+            </TouchableOpacity>
+            <View style={styles.endButtonWrap}>
+              <AppButton label="Start next stop" onPress={handleNextCrawlStop} loading={crawlBusy} />
+            </View>
+          </View>
+        </Surface>
+      ) : null}
 
-          </>
-        )}
+      {quickAddDrinks.length > 0 ? (
+        <QuickAddDrinks
+          title={sessionBeers.length > 0 ? 'Another round?' : 'First round?'}
+          drinks={quickAddDrinks}
+          addingKey={quickAddingKey}
+          disabled={addingBeer || Boolean(quickAddingKey)}
+          otherOpen={otherDrinkOpen}
+          onAdd={addQuickDrink}
+          onOther={() => setOtherDrinkOpen((open) => !open)}
+        />
+      ) : (
+        <Text style={styles.stepTitle}>{sessionBeers.length > 0 ? 'Another round?' : 'What are you drinking?'}</Text>
+      )}
+
+      {showDrinkForm ? (
+        <Surface style={styles.formSurface}>
+          <BeerDraftForm
+            draft={beerDraft}
+            onChange={setBeerDraft}
+            onSubmit={addBeerToSession}
+            onSubmitUnknown={submitUnknownBeerToSession}
+            submitLabel="Add Drink"
+            loading={addingBeer && !quickAddingKey}
+          />
+        </Surface>
+      ) : null}
+
+      <NightTab
+        title={activeCrawl ? `Stop ${crawlStopNumber} tab` : 'Tonight\'s tab'}
+        beers={sessionBeers}
+        totals={nightTotals}
+        emptyText="Nothing on the tab yet. Add your first drink above."
+        onIncrement={incrementBeerInSession}
+        onDecrement={decrementBeerInSession}
+        onRemove={removeBeerFromSession}
+      />
+
+      <View style={styles.secondaryActions}>
+        <TouchableOpacity
+          style={[styles.secondaryAction, savingPhoto ? styles.secondaryActionBusy : null]}
+          onPress={() => setPhotoChoiceVisible(true)}
+          disabled={savingPhoto || selectedImages.length >= MAX_SESSION_PHOTOS}
+          activeOpacity={0.76}
+          accessibilityRole="button"
+          accessibilityLabel="Add a photo"
+        >
+          {savingPhoto ? <ActivityIndicator color={colors.primary} size="small" /> : <Camera color={colors.primary} size={18} />}
+          <Text style={styles.secondaryActionText}>{savingPhoto ? 'Saving photo...' : 'Photo'}</Text>
+        </TouchableOpacity>
+        {!activeCrawl ? (
+          <TouchableOpacity
+            style={[styles.secondaryAction, captionOpen ? styles.secondaryActionOn : null]}
+            onPress={() => setCaptionOpen((open) => !open)}
+            activeOpacity={0.76}
+            accessibilityRole="button"
+            accessibilityState={{ expanded: captionOpen }}
+            accessibilityLabel={captionOpen ? 'Hide caption' : 'Write a caption'}
+          >
+            <MessageSquare color={colors.primary} size={18} />
+            <Text style={styles.secondaryActionText}>{comment.trim() ? 'Caption added' : 'Caption'}</Text>
+          </TouchableOpacity>
+        ) : null}
+        {activeCrawl && crawlPubAction !== 'next' ? (
+          <TouchableOpacity
+            style={styles.secondaryAction}
+            onPress={handleNextCrawlStop}
+            disabled={crawlBusy}
+            activeOpacity={0.76}
+            accessibilityRole="button"
+            accessibilityLabel="Move to next bar"
+          >
+            {crawlBusy ? <ActivityIndicator color={colors.primary} size="small" /> : <Route color={colors.primary} size={18} />}
+            <Text style={styles.secondaryActionText}>Move to next bar</Text>
+          </TouchableOpacity>
+        ) : null}
+      </View>
+
+      {renderPhotoStrip()}
+      {activeCrawl || captionOpen ? renderCaptionComposer() : null}
+      {renderBuddies(session)}
+
+      <ChugBottleButton onPress={openChugFlow} />
+
+      <View style={styles.endActions}>
+        <TouchableOpacity
+          style={styles.cancelButton}
+          onPress={activeCrawl ? handleCancelCrawl : cancelSession}
+          disabled={cancelling}
+          activeOpacity={0.76}
+        >
+          <Text style={styles.cancelText}>{cancelling ? 'Cancelling...' : activeCrawl ? 'Cancel crawl' : 'Cancel night'}</Text>
+        </TouchableOpacity>
+        <View style={styles.endButtonWrap}>
+          <AppButton
+            label="End night"
+            onPress={openPublish}
+            disabled={cancelling}
+          />
+        </View>
+      </View>
+    </View>
+  );
+
+  const renderPublish = (session: ActiveSession) => {
+    const timeOut = nightStartedAt ? formatLiveDuration(nightStartedAt) : null;
+    return (
+      <View style={styles.live}>
+        <TouchableOpacity
+          style={styles.backLink}
+          onPress={closePublish}
+          activeOpacity={0.72}
+          accessibilityRole="button"
+          accessibilityLabel="Back to the night"
+        >
+          <ArrowLeft color={colors.textMuted} size={18} />
+          <Text style={styles.backLinkText}>Back to the night</Text>
+        </TouchableOpacity>
+        <View>
+          <Text style={styles.heroTitle}>{activeCrawl ? 'Wrap up the crawl' : 'Your night'}</Text>
+          <Text style={styles.heroSubtitle}>
+            {activeCrawl
+              ? `Last stop: ${session.pub_name}. Earlier stops are already saved.`
+              : `At ${session.pub_name}. Check the tab, add a caption, then post it.`}
+          </Text>
+        </View>
+
+        <NightTab
+          title={activeCrawl ? `Stop ${crawlStopNumber}, ${session.pub_name}` : session.pub_name}
+          beers={sessionBeers}
+          totals={nightTotals}
+          timeOut={timeOut}
+          readOnly
+        />
+
+        {renderCaptionComposer()}
+
+        {selectedImages.length === 0 ? (
+          <TouchableOpacity
+            style={styles.photoNudge}
+            onPress={() => setPhotoChoiceVisible(true)}
+            disabled={savingPhoto}
+            activeOpacity={0.78}
+            accessibilityRole="button"
+            accessibilityLabel="Add a photo to your post"
+          >
+            <View style={styles.photoNudgeIcon}>
+              {savingPhoto ? <ActivityIndicator color={colors.primary} size="small" /> : <Camera color={colors.primary} size={20} />}
+            </View>
+            <View style={styles.photoNudgeText}>
+              <Text style={styles.photoNudgeTitle}>{savingPhoto ? 'Saving photo...' : 'Add a photo'}</Text>
+              <Text style={styles.photoNudgeHint}>Show your mates what the night looked like.</Text>
+            </View>
+          </TouchableOpacity>
+        ) : renderPhotoStrip()}
+
+        {renderBuddies(session)}
+
+        <AppButton
+          label={activeCrawl ? 'Post the crawl' : 'Post your night'}
+          onPress={activeCrawl ? handleEndPubCrawl : endSession}
+          loading={activeCrawl ? crawlBusy && photoWarningAction !== 'end' : ending}
+        />
+      </View>
+    );
+  };
+
+  return (
+    <ScrollView
+      ref={scrollRef}
+      style={styles.container}
+      contentContainerStyle={[styles.scrollContent, { paddingTop: screenTopBarPaddingTop, paddingBottom: tabContentPaddingBottom }]}
+      contentInsetAdjustmentBehavior="automatic"
+      keyboardShouldPersistTaps="always"
+      nestedScrollEnabled
+    >
+      <View style={styles.content}>
+        {!activeSession ? renderIdle() : publishOpen ? renderPublish(activeSession) : renderLive(activeSession)}
       </View>
 
       <ChugAttemptModal
@@ -2790,17 +2880,34 @@ const styles = StyleSheet.create({
   scrollContent: {
     flexGrow: 1,
   },
-  header: {
-    paddingHorizontal: 20,
-    paddingBottom: 14,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.borderSoft,
-    backgroundColor: colors.background,
-    zIndex: 10,
-  },
   content: {
     padding: 16,
+    paddingTop: 0,
+    width: '100%',
+    maxWidth: 560,
+    alignSelf: 'center',
+  },
+  idle: {
+    gap: spacing.md,
+  },
+  // The idle stack spaces its own rows, so drop the input's bottom margin.
+  idleSearch: {
+    marginBottom: 0,
+  },
+  live: {
     gap: spacing.lg,
+  },
+  heroTitle: {
+    ...typography.h1,
+  },
+  heroSubtitle: {
+    ...typography.caption,
+    marginTop: 4,
+  },
+  stepTitle: {
+    ...typography.h2,
+    fontSize: 24,
+    lineHeight: 28,
   },
   formSurface: {
     gap: spacing.sm,
@@ -2868,29 +2975,6 @@ const styles = StyleSheet.create({
   addPubHint: {
     ...typography.caption,
     marginTop: 2,
-  },
-  quickPubList: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-    marginTop: -8,
-    marginBottom: 4,
-  },
-  quickPubChip: {
-    maxWidth: '100%',
-    minHeight: 36,
-    borderRadius: radius.pill,
-    paddingHorizontal: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.borderSoft,
-  },
-  quickPubText: {
-    ...typography.caption,
-    color: colors.text,
-    fontWeight: '800',
   },
   selectedPubBox: {
     minHeight: 52,
@@ -3018,195 +3102,34 @@ const styles = StyleSheet.create({
     color: '#FDE68A',
     fontWeight: '900',
   },
-  lockedPubSurface: {
-    gap: spacing.md,
-    ...shadows.card,
-  },
-  lockedPubHeader: {
+  crawlConvertButton: {
+    minHeight: 44,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    borderColor: colors.primaryBorder,
+    backgroundColor: colors.primarySoft,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 12,
-  },
-  lockedPubIcon: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.primarySoft,
-    borderWidth: 1,
-    borderColor: colors.primaryBorder,
-  },
-  lockedPubText: {
-    flex: 1,
-    minWidth: 0,
-  },
-  lockedPubLabel: {
-    ...typography.caption,
-    color: colors.textMuted,
-    fontWeight: '700',
-  },
-  lockedPubName: {
-    ...typography.h3,
-    marginTop: 2,
-  },
-  crawlConvertButton: {
-    width: 104,
-    minHeight: 104,
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    borderColor: colors.primaryBorder,
-    backgroundColor: colors.primarySoft,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 10,
-    gap: 4,
+    paddingHorizontal: 12,
+    gap: 6,
+    marginTop: 18,
   },
   crawlConvertButtonDisabled: {
     opacity: 0.68,
   },
-  crawlConvertKicker: {
-    ...typography.caption,
-    color: colors.textMuted,
-    fontSize: 11,
-    fontWeight: '800',
-    textAlign: 'center',
-  },
   crawlConvertLabel: {
     ...typography.caption,
+    fontFamily: fontFamily.bodySemiBold,
     color: colors.primary,
     fontSize: 13,
-    fontWeight: '900',
-    textAlign: 'center',
-  },
-  startedRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 7,
-  },
-  startedText: {
-    ...typography.caption,
-    color: colors.textMuted,
-  },
-  sectionHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
   },
   sectionTitle: {
     ...typography.h3,
   },
-  sectionMeta: {
-    ...typography.caption,
-    color: colors.primary,
-    fontWeight: '800',
-  },
-  emptyBeerList: {
-    minHeight: 76,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    borderColor: colors.borderSoft,
-    backgroundColor: colors.surface,
-    gap: 8,
-  },
-  emptyBeerText: {
-    ...typography.caption,
-    color: colors.textMuted,
-  },
-  beerList: {
-    gap: 10,
-  },
-  beerRow: {
-    minHeight: 62,
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    borderColor: colors.borderSoft,
-    backgroundColor: colors.surface,
-    paddingHorizontal: 12,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  beerRowLogo: {
-    width: 26,
-    height: 25,
-    resizeMode: 'contain',
-  },
-  beerRowText: {
-    flex: 1,
-    minWidth: 0,
-  },
-  beerRowTitle: {
-    ...typography.body,
-    fontWeight: '800',
-  },
-  beerRowMeta: {
-    ...typography.caption,
-    flexShrink: 1,
-  },
-  beerRowMetaLine: {
-    marginTop: 2,
-    flexDirection: 'row',
-    alignItems: 'center',
-    flexWrap: 'wrap',
-    gap: 6,
-  },
-  submissionStatusChip: {
-    minHeight: 22,
-    borderRadius: radius.pill,
-    paddingHorizontal: 8,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.primarySoft,
-    borderWidth: 1,
-    borderColor: colors.primaryBorder,
-  },
-  submissionStatusText: {
-    ...typography.tiny,
-    color: colors.primary,
-    fontWeight: '900',
-  },
-  beerRowActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  quantityControls: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  quantityButton: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.primarySoft,
-    borderWidth: 1,
-    borderColor: colors.primaryBorder,
-  },
-  quantityButtonDisabled: {
-    backgroundColor: 'transparent',
-    borderColor: colors.borderSoft,
-  },
-  removeBeerButton: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.dangerSoft,
-    borderWidth: 1,
-    borderColor: 'rgba(232, 97, 79, 0.24)',
-  },
   sectionLabel: {
-    ...typography.body,
+    ...typography.caption,
+    fontFamily: fontFamily.bodySemiBold,
     color: colors.textMuted,
-    marginTop: 8,
   },
   commentContainer: {
     flexDirection: 'row',
@@ -3235,50 +3158,131 @@ const styles = StyleSheet.create({
   characterCount: {
     ...typography.caption,
     textAlign: 'right',
-    marginBottom: 14,
   },
-  photoButton: {
+  captionBlock: {
+    gap: 8,
+  },
+  crawlToggle: {
+    minHeight: 64,
+    borderRadius: radius.xl,
+    backgroundColor: colors.card,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
+    gap: 12,
+  },
+  crawlToggleText: {
+    flex: 1,
+    minWidth: 0,
+  },
+  crawlToggleTitle: {
+    ...typography.body,
+    fontFamily: fontFamily.bodySemiBold,
+    lineHeight: 21,
+  },
+  crawlToggleHint: {
+    ...typography.caption,
+    fontSize: 13,
+    lineHeight: 18,
+  },
+  switchTrack: {
+    width: 46,
+    height: 28,
+    borderRadius: 14,
+    padding: 3,
     backgroundColor: colors.surface,
-    borderRadius: radius.lg,
     borderWidth: 1,
-    borderColor: colors.borderSoft,
-    height: 132,
-    marginBottom: spacing.md,
+    borderColor: colors.border,
+    justifyContent: 'center',
+  },
+  switchTrackOn: {
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
+  },
+  switchKnob: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    backgroundColor: colors.textMuted,
+  },
+  switchKnobOn: {
+    alignSelf: 'flex-end',
+    backgroundColor: colors.onPrimary,
+  },
+  secondaryActions: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10,
+  },
+  secondaryAction: {
+    minHeight: 44,
+    paddingHorizontal: 14,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.card,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  secondaryActionOn: {
+    borderColor: colors.primaryBorder,
+    backgroundColor: colors.primarySoft,
+  },
+  secondaryActionBusy: {
+    opacity: 0.7,
+  },
+  secondaryActionText: {
+    ...typography.caption,
+    fontFamily: fontFamily.bodySemiBold,
+    color: colors.text,
+  },
+  backLink: {
+    alignSelf: 'flex-start',
+    minHeight: 40,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  backLinkText: {
+    ...typography.caption,
+    fontFamily: fontFamily.bodySemiBold,
+  },
+  photoNudge: {
+    minHeight: 64,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    borderRadius: radius.xl,
+    borderWidth: 1,
     borderStyle: 'dashed',
-    overflow: 'hidden',
+    borderColor: colors.primaryBorder,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
   },
-  photoButtonSaving: {
-    opacity: 0.88,
-  },
-  imagePreview: {
-    width: '100%',
-    height: '100%',
-    resizeMode: 'cover',
-  },
-  photoSavingOverlay: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
+  photoNudgeIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 8,
-    backgroundColor: 'rgba(26, 21, 18, 0.58)',
+    backgroundColor: colors.primarySoft,
   },
-  photoSavingText: {
-    ...typography.caption,
-    color: colors.background,
-    fontWeight: '800',
+  photoNudgeText: {
+    flex: 1,
+    minWidth: 0,
   },
-  photoText: {
+  photoNudgeTitle: {
     ...typography.body,
+    fontFamily: fontFamily.bodySemiBold,
     color: colors.primary,
-    marginLeft: 8,
-    fontWeight: '600',
+    lineHeight: 21,
+  },
+  photoNudgeHint: {
+    ...typography.caption,
+    fontSize: 13,
+    lineHeight: 18,
   },
   photoStripBlock: {
     marginTop: -4,
@@ -3395,10 +3399,6 @@ const styles = StyleSheet.create({
   endButtonWrap: {
     flex: 1,
   },
-  pubCrawlEndButton: {
-    backgroundColor: 'rgba(232, 97, 79, 0.2)',
-    borderColor: 'rgba(232, 97, 79, 0.46)',
-  },
   photoChoiceBackdrop: {
     flex: 1,
     backgroundColor: colors.overlay,
@@ -3461,10 +3461,6 @@ const styles = StyleSheet.create({
     ...typography.caption,
     marginTop: 3,
   },
-  crawlPubEditContainer: {
-    marginTop: 4,
-    gap: 12,
-  },
   crawlPubEditActions: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -3472,11 +3468,12 @@ const styles = StyleSheet.create({
   },
   changePubButton: {
     alignSelf: 'flex-start',
-    paddingVertical: 4,
+    minHeight: 32,
+    justifyContent: 'center',
   },
   changePubText: {
     ...typography.caption,
+    fontFamily: fontFamily.bodySemiBold,
     color: colors.primary,
-    fontWeight: '800',
   },
 });

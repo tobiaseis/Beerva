@@ -8,7 +8,7 @@
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
-const { ME, profiles, feedSessions, challenge, rpc, tables } = require('./fixtures');
+const { ME, profiles, feedSessions, challenge, rpc, tables, activeSession, activeSessionBeers, LIVE_SESSION_ID } = require('./fixtures');
 
 let chromium;
 try {
@@ -29,7 +29,12 @@ const TOKEN_TTL = 60 * 86400;
 const authSession = { access_token: `${b64({ alg: 'HS256' })}.${b64({ sub: ME, exp: nowSec + TOKEN_TTL })}.sig`, refresh_token: 'qa', token_type: 'bearer', expires_in: TOKEN_TTL, expires_at: nowSec + TOKEN_TTL, user };
 const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
 
-const openContext = async (browser, { activeSessionStartedAt = null, isAdmin = false, fixedTime = null } = {}) => {
+const CRAWL_LIVE_ID = '50000000-0000-4000-8000-000000000001';
+const crawlRow = (startedAt) => ({ id: CRAWL_LIVE_ID, user_id: ME, status: 'active', started_at: startedAt, ended_at: null, published_at: null, hangover_score: null, created_at: startedAt });
+
+const openContext = async (browser, { activeSessionStartedAt = null, isAdmin = false, fixedTime = null, crawl = false } = {}) => {
+  const mutations = [];
+  const written = new Map();
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
   await context.addInitScript(([key, value, userId]) => {
     window.localStorage.setItem(key, value);
@@ -49,16 +54,53 @@ const openContext = async (browser, { activeSessionStartedAt = null, isAdmin = f
     const reply = (rows) => json(wantsObject ? (Array.isArray(rows) ? rows[0] || null : rows) : rows);
     if (url.pathname.startsWith('/rest/v1/rpc/')) {
       const name = url.pathname.slice('/rest/v1/rpc/'.length);
-      return reply(rpc[name] ? rpc[name](request.postDataJSON ? request.postDataJSON() : null) : []);
+      const body = request.postDataJSON ? request.postDataJSON() : null;
+      if (name === 'convert_session_to_pub_crawl') {
+        mutations.push({ method: 'RPC', table: name, body });
+        return reply(crawlRow(new Date().toISOString()));
+      }
+      return reply(rpc[name] ? rpc[name](body) : []);
     }
     const table = url.pathname.slice('/rest/v1/'.length);
     if (table === 'sessions' && url.searchParams.get('status') === 'eq.active') {
-      return reply(activeSessionStartedAt ? [{ id: 'live-1', user_id: ME, pub_name: 'Kroen', status: 'active', started_at: activeSessionStartedAt, pub_crawl_id: null }] : []);
+      if (!activeSessionStartedAt) return reply([]);
+      const live = activeSession(activeSessionStartedAt);
+      return reply([crawl ? { ...live, pub_crawl_id: CRAWL_LIVE_ID, crawl_stop_order: 2, is_crawl_stop: true } : live]);
+    }
+    // A crawl in progress: stop 1 at Bodega is done, stop 2 is tonight's live session.
+    if (table === 'pub_crawls' && url.searchParams.get('status') === 'eq.active') {
+      return reply(crawl && activeSessionStartedAt ? [crawlRow(activeSessionStartedAt)] : []);
+    }
+    if (table === 'sessions' && (url.searchParams.get('pub_crawl_id') || '').includes(CRAWL_LIVE_ID)) {
+      const startedAt = activeSessionStartedAt || new Date().toISOString();
+      return reply([
+        { id: 'stop-1', pub_crawl_id: CRAWL_LIVE_ID, crawl_stop_order: 1, pub_id: 'pub-bodega', pub_name: 'Bodega', image_url: null, comment: null, started_at: startedAt, ended_at: startedAt, published_at: null, created_at: startedAt },
+        { id: LIVE_SESSION_ID, pub_crawl_id: CRAWL_LIVE_ID, crawl_stop_order: 2, pub_id: null, pub_name: 'Kroen', image_url: null, comment: null, started_at: startedAt, ended_at: null, published_at: null, created_at: startedAt },
+      ]);
+    }
+    if (activeSessionStartedAt && table === 'session_beers' && url.searchParams.get('session_id') === `eq.${LIVE_SESSION_ID}` && request.method() === 'GET') {
+      return reply(activeSessionBeers);
     }
     if (table === 'profiles' && (url.searchParams.get('select') || '').includes('is_admin')) {
       return reply([{ ...profiles[ME], is_admin: isAdmin }]);
     }
-    if (request.method() !== 'GET' && request.method() !== 'HEAD') return route.fulfill({ status: 204, headers: CORS, body: '' });
+    if (request.method() !== 'GET' && request.method() !== 'HEAD') {
+      // Writes are recorded so flows can check exactly what the app sent. When
+      // the app asks for the written row back, echo it with an id.
+      const body = request.postDataJSON ? request.postDataJSON() : null;
+      mutations.push({ method: request.method(), table, params: url.search, body });
+      if ((request.headers().prefer || '').includes('return=representation')) {
+        // Like PostgREST: an update returns the whole stored row, not just the
+        // changed fields.
+        const row = Array.isArray(body) ? body[0] : body;
+        const id = (url.searchParams.get('id') || '').replace(/^eq\./, '') || `qa-${table}-${mutations.length}`;
+        const stored = written.get(id) || activeSessionBeers.find((beer) => beer.id === id) || {};
+        const next = { ...stored, id, created_at: stored.created_at || new Date().toISOString(), ...row };
+        written.set(id, next);
+        return reply([next]);
+      }
+      return route.fulfill({ status: 204, headers: CORS, body: '' });
+    }
     return reply(tables[table] ? tables[table](url.searchParams) : []);
   });
   const page = await context.newPage();
@@ -68,7 +110,14 @@ const openContext = async (browser, { activeSessionStartedAt = null, isAdmin = f
   if (fixedTime) await page.clock.setSystemTime(new Date(fixedTime));
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  return { context, page, errors };
+  // Alerts (web uses window.alert) are recorded and dismissed, so a flow can
+  // check that no pop-up appeared, or report the one that did.
+  const dialogs = [];
+  page.on('dialog', (dialog) => {
+    dialogs.push(dialog.message());
+    dialog.dismiss().catch(() => {});
+  });
+  return { context, page, errors, mutations, dialogs };
 };
 
 const visible = async (page, text) => {
@@ -269,6 +318,123 @@ const visible = async (page, text) => {
       }
       assert.ok(await visible(page, 'See your week'), 'the recap action is still inline');
       ok('notifications are grouped as Today, This week and Earlier');
+      assert.deepEqual(errors, []);
+      await context.close();
+    }
+
+    // 11. Log idle: start a night at a recent pub; the crawl switch changes the button.
+    {
+      const { context, page, errors, mutations } = await openContext(browser);
+      await page.goto(`${base}/log`);
+      await page.getByText('Start a night', { exact: true }).waitFor({ timeout: 20000 });
+      await page.getByLabel('Drink at Bodega, Aalborg').click();
+      await page.getByRole('switch', { name: 'Make it a pub crawl' }).click();
+      await page.getByText('Start the crawl', { exact: true }).waitFor({ timeout: 5000 });
+      await page.getByRole('switch', { name: 'Make it a pub crawl' }).click();
+      await page.getByText('Start the night', { exact: true }).click();
+      await page.getByText('hours out', { exact: true }).waitFor({ timeout: 15000 });
+      const insert = mutations.find((m) => m.method === 'POST' && m.table === 'sessions');
+      assert.ok(insert, 'starting a night inserts a session');
+      assert.equal(insert.body.pub_id, 'pub-bodega', 'the recent pub chip starts the night at that saved pub');
+      assert.equal(insert.body.status, 'active');
+      await page.waitForFunction(() => true, null, { timeout: 100 });
+      for (let attempt = 0; attempt < 20 && !mutations.some((m) => m.table === 'notifications'); attempt += 1) await page.waitForTimeout(150);
+      const told = mutations.find((m) => m.table === 'notifications');
+      assert.ok(told && JSON.stringify(told.body).includes('session_started'), 'mates are told the night started');
+      assert.ok(await visible(page, 'Your mates know you\'re out.'), 'the live screen says mates were told, instead of a pop-up');
+      ok('Log idle: a recent pub chip and Start the night begin a live night at that pub');
+      assert.deepEqual(errors, []);
+      await context.close();
+    }
+
+    // 12. Log live: one tap adds a recent drink; End night opens the review; posting publishes.
+    {
+      const startedAt = new Date(Date.now() - 84 * 60000).toISOString();
+      const { context, page, errors, mutations, dialogs } = await openContext(browser, { activeSessionStartedAt: startedAt });
+      await page.goto(`${base}/log`);
+      await page.getByText('Another round?', { exact: true }).waitFor({ timeout: 20000 });
+      assert.ok(await visible(page, '1:24'), 'the big timer shows time out');
+      await page.getByLabel('Add another Gin Hass').click();
+      await page.getByText('Gin Hass', { exact: true }).nth(1).waitFor({ timeout: 15000 });
+      const added = mutations.find((m) => m.method === 'POST' && m.table === 'session_beers');
+      assert.ok(added, 'one tap inserts a drink');
+      assert.equal(added.body.session_id, LIVE_SESSION_ID);
+      assert.equal(added.body.beer_name, 'Gin Hass');
+      assert.equal(added.body.volume, '4cl');
+      assert.equal(added.body.quantity, 1);
+      assert.equal(mutations.filter((m) => m.table === 'session_beers' && m.method === 'POST').length, 1, 'one tap, one drink');
+      await page.getByText('4 drinks', { exact: true }).waitFor({ timeout: 5000 });
+      ok('one tap on a recent drink adds it to the tab, and the totals update');
+
+      await page.getByLabel('Add one more Tuborg Classic').click();
+      await page.waitForTimeout(500);
+      const stepped = mutations.find((m) => m.method === 'PATCH' && m.table === 'session_beers');
+      assert.equal(stepped && stepped.body.quantity, 3, 'the stepper on the tab still changes the quantity');
+      ok('the tab keeps its plus and minus steppers');
+
+      await page.getByText('End night', { exact: true }).click();
+      await page.getByText('Your night', { exact: true }).waitFor({ timeout: 10000 });
+      assert.ok(await visible(page, 'Time out'), 'the summary shows time out');
+      await page.getByLabel('Back to the night').click();
+      await page.getByText('Another round?', { exact: true }).waitFor({ timeout: 10000 });
+      await page.getByText('End night', { exact: true }).click();
+      await page.getByPlaceholder('How was it? Tag your mates with @').fill('Julefrokost warm-up');
+      await page.getByText('Post your night', { exact: true }).click();
+      try {
+        await page.waitForURL((url) => url.pathname === '/', { timeout: 20000, waitUntil: 'commit' });
+      } catch (error) {
+        throw new Error(`posting did not land on Home. Dialogs: ${JSON.stringify(dialogs)}. Writes: ${JSON.stringify(mutations.map((m) => `${m.method} ${m.table}`))}`);
+      }
+      const published = mutations.find((m) => m.method === 'PATCH' && m.table === 'sessions' && m.body && m.body.status === 'published');
+      assert.ok(published, 'posting publishes the session');
+      assert.equal(published.body.comment, 'Julefrokost warm-up');
+      ok('End night opens the review; Post your night publishes with the caption and lands on Home');
+      assert.deepEqual(errors, []);
+      await context.close();
+    }
+
+    // 13. A crawl in progress keeps its per-stop caption, next bar and photo warning.
+    {
+      const startedAt = new Date(Date.now() - 150 * 60000).toISOString();
+      const { context, page, errors, dialogs } = await openContext(browser, { activeSessionStartedAt: startedAt, crawl: true });
+      await page.goto(`${base}/log`);
+      await page.getByText('Pub crawl, stop 2', { exact: true }).waitFor({ timeout: 20000 });
+      assert.ok(await visible(page, 'Caption for stop 2'), 'each stop keeps its own caption during the crawl');
+      assert.ok(await visible(page, 'Wrong pub? Change it'), 'the current stop can still be changed');
+      await page.getByLabel('Move to next bar').click();
+      await page.getByText('Are you sure you want to move on without a photo?', { exact: true }).waitFor({ timeout: 10000 });
+      await page.getByText('Move On', { exact: true }).click();
+      await page.getByText('Where to next?', { exact: true }).waitFor({ timeout: 10000 });
+      ok('a crawl keeps the stop caption, change pub, the no-photo check and Where to next');
+      await page.getByText('Cancel', { exact: true }).first().click();
+      await page.getByText('End night', { exact: true }).click();
+      await page.getByText('Wrap up the crawl', { exact: true }).waitFor({ timeout: 10000 });
+      await page.getByText('Post the crawl', { exact: true }).waitFor({ state: 'attached', timeout: 5000 });
+      ok('End night on a crawl opens the review with Post the crawl');
+      assert.deepEqual(dialogs, []);
+      assert.deepEqual(errors, []);
+      await context.close();
+    }
+
+    // 14. "Make it a pub crawl" from idle starts a crawl and tells mates about the crawl only.
+    {
+      const { context, page, errors, mutations } = await openContext(browser);
+      await page.goto(`${base}/log`);
+      await page.getByText('Start a night', { exact: true }).waitFor({ timeout: 20000 });
+      await page.getByLabel('Drink at Bodega, Aalborg').click();
+      await page.getByRole('switch', { name: 'Make it a pub crawl' }).click();
+      await page.getByText('Start the crawl', { exact: true }).click();
+      await page.getByText(/^Pub crawl, stop \d$/).waitFor({ timeout: 15000 });
+      const insert = mutations.find((m) => m.method === 'POST' && m.table === 'sessions');
+      const convert = mutations.find((m) => m.table === 'convert_session_to_pub_crawl');
+      assert.ok(convert, 'the new night is converted to a crawl');
+      assert.ok(insert, 'the night is created first');
+      assert.match(convert.body.target_session_id, /^qa-sessions-/, 'the crawl is made from the night that was just created');
+      for (let attempt = 0; attempt < 20 && !mutations.some((m) => m.table === 'notifications'); attempt += 1) await page.waitForTimeout(150);
+      const notified = JSON.stringify(mutations.filter((m) => m.table === 'notifications').map((m) => m.body));
+      assert.ok(notified.includes('pub_crawl_started'), 'mates hear about the crawl');
+      assert.ok(!notified.includes('session_started'), 'and not about a plain night as well');
+      ok('Make it a pub crawl starts the night as a crawl, with one crawl notification');
       assert.deepEqual(errors, []);
       await context.close();
     }

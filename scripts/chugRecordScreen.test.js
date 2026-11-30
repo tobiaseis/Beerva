@@ -56,10 +56,12 @@ assert.match(recordSource, /onSkipAnalysis=\{skipChugAnalysis\}/, 'modal should 
 
 const addDrinkIndex = recordSource.indexOf('submitLabel="Add Drink"');
 const chugPanelIndex = recordSource.indexOf('<ChugBottleButton');
-const postDetailsIndex = recordSource.indexOf('<Text style={styles.sectionTitle}>Post Details</Text>');
+// Redesign phase 4: Post Details became the publish step; the chug button
+// stays on the live night, after the drink form and before End night.
+const endNightIndex = recordSource.indexOf('label="End night"');
 assert.ok(
-  addDrinkIndex !== -1 && chugPanelIndex > addDrinkIndex && postDetailsIndex > chugPanelIndex,
-  'chug panel should sit between Add Drink and Post Details'
+  addDrinkIndex !== -1 && chugPanelIndex > addDrinkIndex && endNightIndex > chugPanelIndex,
+  'chug panel should sit between Add Drink and End night'
 );
 
 console.log('chug record screen checks passed');

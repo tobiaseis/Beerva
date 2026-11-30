@@ -273,3 +273,13 @@ Phase 0: build the six mockups and approve the direction, font and palette. Then
 - Notifications are grouped as Today, This week and Earlier. The inline actions are unchanged.
 - Post detail reuses the same cards, so it picked up the new layout without separate changes.
 - Deferred: splitting `FeedScreen.tsx` into `home/` modules. About 26 source tests read that file, so the split gets its own behaviour-only change. New pieces went into their own files instead.
+
+**Phase 4 (Log), built on the redesign branch**
+- Idle: "Start a night" with the pub search, nearby pubs, your recent pubs (from your last posted nights), a "Make it a pub crawl" switch, and pub roulette. With the switch on, the night starts as a crawl, and mates get one crawl notification instead of two.
+- Live: the pub in the display face and a big timer ("1:24 hours out"). "Another round?" offers your last three different drinks as one-tap buttons; "Other drink" opens the full drink form. Only drinks the catalogue knows are offered, so the ABV is right; suspicious and pending drinks are never repeated.
+- The running tab is a paper receipt with the plus, minus and remove controls, and live drinks, true pints, units and ABV totals.
+- Photo, caption, buddies and chug are secondary actions under the tab. On a crawl, "Move to next bar" sits there too, and each stop's caption stays visible during the night.
+- "End night" (brass) opens a review step: the tab with time out, caption, photos or an "Add a photo" nudge, buddies, then "Post your night" or "Post the crawl". "Back to the night" returns without losing anything. Trophies still show once on Home after posting.
+- Pop-ups that repeated what the screen already showed ("Session started", "Posted", "Crawl Finished", "Pub Crawl Started") are gone. Errors still alert.
+- New modules: `src/screens/log/` (LiveNightHeader, QuickAddDrinks, NightTab, PubChipRow), `src/lib/logNight.ts` (pure rules, tested), `src/lib/logHistoryApi.ts` and `src/lib/useLogHistory.ts`. `RecordScreen.tsx` keeps the state and every handler (start, drinks, chug, photos, crawl, publish). Moving those into a `useActiveSession` hook is deferred, for the same reason as the Feed split: about 20 source tests read that file.
+- Not built: post visibility in the publish step. The app has no per-post visibility setting today, and adding one needs a backend decision.
