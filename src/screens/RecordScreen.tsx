@@ -90,6 +90,7 @@ import { getCurrentTimezone } from '../lib/timezone';
 import { fetchProfileStats } from '../lib/profileStatsApi';
 import { didUnlockAllTrophies, getTrophies } from '../lib/profileStats';
 import { useFocused } from '../lib/useFocused';
+import { notifyActiveSessionChanged } from '../lib/activeSessionClock';
 import { useBeverageCatalog } from '../lib/beverageCatalogContext';
 import { getCurrentDeviceLocation, getPreviouslyGrantedDeviceLocation } from '../lib/deviceLocation';
 import { MentionCandidate } from '../lib/mentions';
@@ -203,6 +204,11 @@ export const RecordScreen = ({ navigation }: any) => {
   const { screenTopBarPaddingTop, tabContentPaddingBottom } = usePwaParityInsets();
   const { catalog } = useBeverageCatalog();
   const [activeSession, setActiveSession] = useState<ActiveSession | null>(null);
+
+  // Tell the Log tab (live timer) whenever a night starts or ends.
+  useEffect(() => {
+    notifyActiveSessionChanged();
+  }, [activeSession?.id]);
   const [activeCrawl, setActiveCrawl] = useState<ActivePubCrawlState | null>(null);
   const [sessionBeers, setSessionBeers] = useState<SessionBeer[]>([]);
   const [beerDraft, setBeerDraft] = useState(createEmptyBeerDraft);

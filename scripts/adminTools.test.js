@@ -310,7 +310,8 @@ assert.equal(
 );
 
 const navigatorSource = read('src/navigation/RootNavigator.tsx');
-const profileSource = read('src/screens/ProfileScreen.tsx');
+// Admin tools are reached from Settings since the redesign.
+const profileSource = read('src/screens/SettingsScreen.tsx');
 const adminApiSource = read('src/lib/adminApi.ts');
 const adminToolsSource = read('src/lib/adminTools.ts');
 assert.ok(exists('src/screens/AdminToolsScreen.tsx'), 'admin tools screen should exist');

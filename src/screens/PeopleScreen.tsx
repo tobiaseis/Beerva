@@ -232,7 +232,7 @@ export const PeopleScreen = ({ navigation }: any) => {
       <View style={[styles.header, { paddingTop: screenTopBarPaddingTop }]}>
         <View style={styles.titleRow}>
           <Users color={colors.primary} size={26} />
-          <Text style={styles.title}>People</Text>
+          <Text style={styles.title}>Mates</Text>
         </View>
         <View style={[styles.searchBox, searchFocus.focused ? styles.searchBoxFocused : null]}>
           <Search color={colors.textMuted} size={18} />

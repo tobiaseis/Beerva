@@ -407,11 +407,11 @@ assert.match(
   'service worker should notify all open Beerva windows when push subscriptions change'
 );
 
-const recordShortcut = manifest.shortcuts.find((shortcut) => shortcut.short_name === 'Record');
+const recordShortcut = manifest.shortcuts.find((shortcut) => shortcut.short_name === 'Log');
 assert.equal(
   recordShortcut?.url,
   '/?tab=record',
-  'Record manifest shortcut should launch with tab=record'
+  'Log manifest shortcut should launch with tab=record'
 );
 
 assert.match(

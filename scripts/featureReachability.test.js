@@ -1,0 +1,83 @@
+// "Nothing lost" guard for the redesign: every screen keeps a way in, and every
+// feature keeps a home. When a later phase moves a feature, update its row here
+// to the new home in the same change, never delete it.
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const root = path.resolve(__dirname, '..');
+const read = (relativePath) => fs.readFileSync(path.join(root, relativePath), 'utf8');
+const walk = (dir) => fs.readdirSync(path.join(root, dir), { withFileTypes: true }).flatMap((entry) => {
+  const relative = `${dir}/${entry.name}`;
+  if (entry.isDirectory()) return entry.name === 'graphify-out' ? [] : walk(relative);
+  return /\.(ts|tsx)$/.test(entry.name) ? [relative] : [];
+});
+const sources = Object.fromEntries(walk('src').map((file) => [file, read(file)]));
+const navigator = sources['src/navigation/RootNavigator.tsx'];
+
+// 1. Every stack screen is registered and reachable from somewhere else.
+const stackScreens = [...navigator.matchAll(/<Stack\.Screen name="(\w+)" component=\{(\w+)\}/g)].map((match) => ({ name: match[1], component: match[2] }));
+const expectedStack = ['MainTabs', 'UserProfile', 'PubLegendDetail', 'ChallengeDetail', 'Notifications', 'PostDetail', 'EditSession', 'HangoverRating', 'ChugVerification', 'FakeBeer', 'AdminTools', 'Settings', 'WeeklyRecap'];
+assert.deepEqual(stackScreens.map((screen) => screen.name).sort(), [...expectedStack].sort(), 'no stack screen was added or dropped without updating this guard');
+stackScreens.filter((screen) => screen.name !== 'MainTabs').forEach((screen) => {
+  const entryPoints = Object.entries(sources)
+    .filter(([file, source]) => !file.endsWith(`/${screen.component}.tsx`) && new RegExp(`navigate\\(\\s*'${screen.name}'`).test(source))
+    .map(([file]) => file);
+  assert.ok(entryPoints.length > 0, `${screen.name} has no entry point left`);
+});
+
+// 2. All five tabs, under their new names, keep their screens.
+const tabs = Object.fromEntries([...navigator.matchAll(/<Tab\.Screen\s+name="(\w+)"\s+component=\{(\w+)\}/g)].map((match) => [match[1], match[2]]));
+assert.deepEqual(tabs, { Feed: 'FeedScreen', Legends: 'PubLegendsScreen', Record: 'RecordScreen', People: 'PeopleScreen', Profile: 'ProfileScreen' });
+
+// 3. Features and where they live now.
+const features = [
+  ['Home: notifications bell', 'src/screens/FeedScreen.tsx', /navigation\.navigate\('Notifications'\)/],
+  ['Home: unread badge on the Home tab', 'src/navigation/RootNavigator.tsx', /tabBarBadge: unreadCount > 0/],
+  ['Home: mates out now', 'src/screens/FeedScreen.tsx', /<LiveMateButton/],
+  ['Home: live session photo preview', 'src/screens/FeedScreen.tsx', /<LiveSessionPhotoPreviewModal/],
+  ['Home: active challenge banner', 'src/screens/FeedScreen.tsx', /activeChallengeSummary/],
+  ['Home: cheers', 'src/screens/FeedScreen.tsx', /const toggleCheers = /],
+  ['Home: comments with mentions', 'src/screens/FeedScreen.tsx', /<MentionComposer/],
+  ['Home: who cheered', 'src/screens/FeedScreen.tsx', /const openCheers = /],
+  ['Home: seen by', 'src/screens/FeedScreen.tsx', /<PostViewersModal/],
+  ['Home: post view tracking', 'src/screens/FeedScreen.tsx', /usePostViewTracking\(/],
+  ['Home: edit and delete own posts', 'src/screens/FeedScreen.tsx', /navigation\.navigate\('EditSession'/],
+  ['Home: fake beer easter egg', 'src/screens/FeedScreen.tsx', /navigation\.navigate\('FakeBeer'\)/],
+  ['Home: pull to refresh and paging', 'src/screens/FeedScreen.tsx', /onEndReached=\{loadMoreSessions\}/],
+  ['Compete: challenges list and join', 'src/screens/PubLegendsScreen.tsx', /fetchOfficialChallenges\(\)[\s\S]*joinChallenge/],
+  ['Compete: pub legends', 'src/screens/PubLegendsScreen.tsx', /loadLegends\(\)/],
+  ['Compete: friends on watch', 'src/screens/PubLegendsScreen.tsx', /loadFriendLeaderboards/],
+  ['Compete: challenge detail', 'src/screens/PubLegendsScreen.tsx', /navigate\('ChallengeDetail'/],
+  ['Compete: pub legend detail', 'src/screens/PubLegendsScreen.tsx', /navigate\('PubLegendDetail'/],
+  ['Log: start a session', 'src/screens/RecordScreen.tsx', /const startSession = async/],
+  ['Log: end a session', 'src/screens/RecordScreen.tsx', /const endSession = async/],
+  ['Log: pub roulette', 'src/screens/RecordScreen.tsx', /<PubRouletteModal/],
+  ['Log: add drinks', 'src/screens/RecordScreen.tsx', /<BeerDraftForm/],
+  ['Log: chug attempts', 'src/screens/RecordScreen.tsx', /<ChugBottleButton/],
+  ['Log: drinking buddies', 'src/screens/RecordScreen.tsx', /<DrinkingBuddiesPicker/],
+  ['Log: caption with mentions', 'src/screens/RecordScreen.tsx', /<MentionComposer/],
+  ['Log: live timer on the tab', 'src/navigation/RootNavigator.tsx', /useActiveSessionClock\(\)/],
+  ['Mates: people search and follow', 'src/screens/PeopleScreen.tsx', /follow/i],
+  ['Me: edit profile and avatar', 'src/screens/ProfileScreen.tsx', /setIsEditing\(true\)[\s\S]*<AvatarCropModal/],
+  ['Me: followers and following', 'src/screens/ProfileScreen.tsx', /openFollowModal\('followers'\)[\s\S]*openFollowModal\('following'\)/],
+  ['Me: stats and trophies', 'src/screens/ProfileScreen.tsx', /<ProfileStatsPanel/],
+  ['Me: weekly streak', 'src/screens/ProfileScreen.tsx', /<WeeklyStreakBadge/],
+  ['Me: your week (recap)', 'src/screens/ProfileScreen.tsx', /navigation\.navigate\('WeeklyRecap'\)/],
+  ['Me: settings', 'src/screens/ProfileScreen.tsx', /navigation\.navigate\('Settings'\)/],
+  ['Settings: push notifications', 'src/screens/SettingsScreen.tsx', /enablePushNotifications\(\)[\s\S]*disablePushNotifications\(\)|disablePushNotifications\(\)[\s\S]*enablePushNotifications\(\)/],
+  ['Settings: push reminder hint', 'src/screens/SettingsScreen.tsx', /This is the button/],
+  ['Settings: weekend reminders and recap', 'src/screens/SettingsScreen.tsx', /engagement_pushes_enabled: next/],
+  ['Settings: admin tools', 'src/screens/SettingsScreen.tsx', /navigation\.navigate\('AdminTools'\)/],
+  ['Settings: log out', 'src/screens/SettingsScreen.tsx', /supabase\.auth\.signOut\(\)/],
+  ['Push reminder prompt', 'src/navigation/RootNavigator.tsx', /<PushReminderPrompt/],
+  ['Push links: post, challenge, hangover, chug, recap, record', 'src/navigation/RootNavigator.tsx', /pendingPostOpenRef[\s\S]*pendingChallengeOpenRef[\s\S]*pendingHangoverOpenRef[\s\S]*pendingChugVerificationOpenRef[\s\S]*pendingRecapOpenRef[\s\S]*pendingRecordOpenRef/],
+  ['PWA install prompt and update banner', 'App.tsx', /<PwaInstallPrompt[\s\S]*<UpdateAvailableBanner|<UpdateAvailableBanner[\s\S]*<PwaInstallPrompt/],
+];
+features.forEach(([feature, file, pattern]) => {
+  const source = file === 'App.tsx' ? read('App.tsx') : sources[file];
+  assert.ok(source, `${file} is missing`);
+  assert.match(source, pattern, `${feature} lost its home in ${file}`);
+});
+
+console.log(`feature reachability checks passed (${stackScreens.length} screens, ${features.length} features)`);

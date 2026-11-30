@@ -79,8 +79,9 @@ assert.match(notificationsScreen, /buildFridayNudgeCopy\(item\.metadata\)/);
 assert.match(notificationsScreen, /Log a night/);
 assert.match(notificationsScreen, /navigation\.navigate\('MainTabs', \{ screen: 'Record' \}\)/);
 
-const profileScreen = read('src/screens/ProfileScreen.tsx');
-assert.match(profileScreen, /engagement_pushes_enabled: next/);
-assert.match(profileScreen, /Weekend reminders & weekly recap/);
+// The weekend reminders switch moved from the profile to Settings in the redesign.
+const settingsScreen = read('src/screens/SettingsScreen.tsx');
+assert.match(settingsScreen, /engagement_pushes_enabled: next/);
+assert.match(settingsScreen, /Weekend reminders & weekly recap/);
 
 console.log('friday nudge checks passed');

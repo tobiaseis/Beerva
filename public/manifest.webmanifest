@@ -34,8 +34,8 @@
   ],
   "shortcuts": [
     {
-      "name": "Record a Session",
-      "short_name": "Record",
+      "name": "Log a night",
+      "short_name": "Log",
       "url": "/?tab=record",
       "icons": [
         {

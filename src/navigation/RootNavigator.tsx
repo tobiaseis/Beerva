@@ -9,7 +9,7 @@ import {
   type Theme,
 } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
-import { PlusCircle, Trophy, User, Users } from 'lucide-react-native';
+import { PlusCircle, Timer, Trophy, User, Users } from 'lucide-react-native';
 import { View, ActivityIndicator, Platform, Image, useWindowDimensions } from 'react-native';
 import { Session } from '@supabase/supabase-js';
 
@@ -34,6 +34,8 @@ import { HangoverRatingScreen } from '../screens/HangoverRatingScreen';
 import { ChugVerificationScreen } from '../screens/ChugVerificationScreen';
 import { FakeBeerScreen } from '../screens/FakeBeerScreen';
 import { AdminToolsScreen } from '../screens/AdminToolsScreen';
+import { SettingsScreen } from '../screens/SettingsScreen';
+import { useActiveSessionClock } from '../lib/useActiveSessionClock';
 import { AndroidFloatingTabBar } from './AndroidFloatingTabBar';
 import { PushReminderPrompt } from '../components/PushReminderPrompt';
 import { colors } from '../theme/colors';
@@ -88,6 +90,7 @@ type RootStackParamList = {
   ChugVerification: ChugVerificationLaunchParams;
   FakeBeer: undefined;
   AdminTools: { initialSegment?: 'submissions' } | undefined;
+  Settings: { showPushReminderHint?: boolean } | undefined;
   WeeklyRecap: { weekStart?: string; notificationId?: string | null } | undefined;
 };
 
@@ -127,10 +130,12 @@ const linking: LinkingOptions<RootStackParamList> = {
         initialRouteName: 'Feed',
         screens: {
           Feed: '',
-          People: 'people',
-          Record: 'record',
-          Legends: 'legends',
-          Profile: 'profile',
+          // Home · Compete · Log · Mates · Me. Internal route names stay the
+          // same; the old paths keep working as aliases.
+          People: { path: 'mates', alias: ['people'] },
+          Record: { path: 'log', alias: ['record'] },
+          Legends: { path: 'compete', alias: ['legends'] },
+          Profile: { path: 'me', alias: ['profile'] },
         },
       },
       UserProfile: 'users/:userId',
@@ -143,6 +148,7 @@ const linking: LinkingOptions<RootStackParamList> = {
       ChugVerification: 'chug-verification/:attemptId',
       FakeBeer: 'fake-beer',
       AdminTools: 'admin',
+      Settings: 'settings',
       WeeklyRecap: 'recap/:weekStart?',
     },
   },
@@ -284,14 +290,16 @@ const clearChugVerificationLaunchParams = () => {
 
 const MainTabs = () => {
   const { unreadCount } = useNotifications();
+  const liveClock = useActiveSessionClock();
   const { width: viewportWidth } = useWindowDimensions();
   const floatingTabBarWidth = Math.min(Math.max(viewportWidth - 32, 0), 520);
   const floatingTabBarStyle = {
     position: 'absolute' as const,
     backgroundColor: floatingTabBarBackground,
     height: floatingTabBarMetrics.webHeight,
-    paddingTop: 6,
-    paddingBottom: 7,
+    // Room for icon + label inside the 60px pill.
+    paddingTop: 4,
+    paddingBottom: 4,
     borderRadius: radius.pill,
     borderWidth: 1,
     borderTopWidth: 1,
@@ -326,12 +334,18 @@ const MainTabs = () => {
           },
       tabBarLabelStyle: {
         fontSize: 11,
+        lineHeight: 14,
         fontWeight: '600',
-        marginTop: 0,
+        marginTop: 1,
         fontFamily: 'Inter_600SemiBold',
       },
+      // Keep the icon at its own height so the label below is never squeezed.
+      tabBarIconStyle: {
+        flexGrow: 0,
+        height: 26,
+      },
       tabBarItemStyle: {
-        paddingVertical: 5,
+        paddingVertical: 0,
         marginHorizontal: 2,
         borderRadius: radius.pill,
       },
@@ -343,6 +357,8 @@ const MainTabs = () => {
       name="Feed"
       component={FeedScreen}
       options={{
+        tabBarLabel: 'Home',
+        tabBarAccessibilityLabel: 'Home',
         tabBarIcon: ({ focused, size }) => (
           <Image
             source={beervaLogo}
@@ -369,30 +385,42 @@ const MainTabs = () => {
       }}
     />
     <Tab.Screen
-      name="People"
-      component={PeopleScreen}
+      name="Legends"
+      component={PubLegendsScreen}
       options={{
-        tabBarIcon: ({ color, size }) => <Users color={color} size={size} />
+        tabBarLabel: 'Compete',
+        tabBarAccessibilityLabel: 'Compete: challenges and pub legends',
+        tabBarIcon: ({ color, size }) => <Trophy color={color} size={size} />
       }}
     />
     <Tab.Screen
       name="Record"
       component={RecordScreen}
       options={{
-        tabBarIcon: ({ color, size }) => <PlusCircle color={color} size={size} />
+        tabBarLabel: liveClock.label ?? 'Log',
+        tabBarAccessibilityLabel: liveClock.accessibilityLabel,
+        tabBarIcon: ({ color, size }) => (
+          liveClock.live
+            ? <Timer color={colors.primary} size={size} />
+            : <PlusCircle color={color} size={size} />
+        ),
       }}
     />
     <Tab.Screen
-      name="Legends"
-      component={PubLegendsScreen}
+      name="People"
+      component={PeopleScreen}
       options={{
-        tabBarIcon: ({ color, size }) => <Trophy color={color} size={size} />
+        tabBarLabel: 'Mates',
+        tabBarAccessibilityLabel: 'Mates',
+        tabBarIcon: ({ color, size }) => <Users color={color} size={size} />
       }}
     />
     <Tab.Screen
       name="Profile"
       component={ProfileScreen}
       options={{
+        tabBarLabel: 'Me',
+        tabBarAccessibilityLabel: 'Me: your profile',
         tabBarIcon: ({ color, size }) => <User color={color} size={size} />
       }}
     />
@@ -425,10 +453,7 @@ export const RootNavigator = () => {
   const openPushReminderProfileHint = useCallback(() => {
     if (!navigationRef.isReady()) return;
 
-    navigationRef.navigate('MainTabs', {
-      screen: 'Profile',
-      params: { showPushReminderHint: true },
-    });
+    navigationRef.navigate('Settings', { showPushReminderHint: true });
   }, []);
 
   const handleNativeNotificationTarget = useCallback((target: NativeNotificationTarget) => {
@@ -763,6 +788,7 @@ export const RootNavigator = () => {
                   <Stack.Screen name="ChugVerification" component={ChugVerificationScreen} />
                   <Stack.Screen name="FakeBeer" component={FakeBeerScreen} options={{ animation: 'none' }} />
                   <Stack.Screen name="AdminTools" component={AdminToolsScreen} />
+                  <Stack.Screen name="Settings" component={SettingsScreen} />
                   <Stack.Screen name="WeeklyRecap" component={WeeklyRecapScreen} />
                 </Stack.Navigator>
                 <PushReminderPrompt onShowProfileHint={openPushReminderProfileHint} />

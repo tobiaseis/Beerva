@@ -1059,7 +1059,7 @@ const pubLegendsSource = read(pubLegendsScreenPath);
 assert.match(pubLegendsSource, /activeSegment/, 'Pub Legends should track active segment');
 assert.match(pubLegendsSource, /legendsErrorMessage/, 'Pub Legends should keep legend errors separate');
 assert.match(pubLegendsSource, /challengesErrorMessage/, 'Pub Legends should keep challenge errors separate');
-assert.match(pubLegendsSource, /Pub Legends[\s\S]*Challenges/, 'Pub Legends should render a Pub Legends | Challenges segment');
+assert.match(pubLegendsSource, /setActiveSegment\('challenges'\)[\s\S]*setActiveSegment\('pub-legends'\)/, 'Compete should render a Challenges | Pub Legends segment, challenges first');
 assert.match(pubLegendsSource, /fetchOfficialChallenges/, 'Pub Legends should load official challenges');
 assert.match(pubLegendsSource, /Join/, 'Challenges list should expose compact Join control');
 assert.match(pubLegendsSource, /formatChallengeStatusLabel/, 'Challenge rows should include compact status metadata');

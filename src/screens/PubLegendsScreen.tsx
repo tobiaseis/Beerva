@@ -68,7 +68,7 @@ const getMsUntilNextHour = () => {
 
 export const PubLegendsScreen = ({ navigation }: any) => {
   const { screenTopBarPaddingTop, tabContentPaddingBottom } = usePwaParityInsets();
-  const [activeSegment, setActiveSegment] = useState<'pub-legends' | 'challenges'>('pub-legends');
+  const [activeSegment, setActiveSegment] = useState<'pub-legends' | 'challenges'>('challenges');
   const [legends, setLegends] = useState<PubLegend[]>([]);
   const [challenges, setChallenges] = useState<ChallengeSummary[]>([]);
   const [friendLeaderboards, setFriendLeaderboards] = useState<FriendPubWatchLeaderboards>(emptyFriendLeaderboards);
@@ -442,20 +442,10 @@ export const PubLegendsScreen = ({ navigation }: any) => {
     <View style={styles.header}>
       <View style={styles.titleRow}>
         <Trophy color={colors.primary} size={28} />
-        <Text style={styles.title}>Pub Legends</Text>
+        <Text style={styles.title}>Compete</Text>
       </View>
-      <Text style={styles.subtitle}>The busiest bars, ranked by published posts.</Text>
+      <Text style={styles.subtitle}>Challenges with your mates, and the pubs everyone ends up at.</Text>
       <View style={styles.segmentedControl}>
-        <Pressable
-          style={[styles.segmentButton, activeSegment === 'pub-legends' ? styles.segmentButtonActive : null]}
-          onPress={() => setActiveSegment('pub-legends')}
-          accessibilityRole="button"
-          accessibilityState={{ selected: activeSegment === 'pub-legends' }}
-        >
-          <Text style={[styles.segmentText, activeSegment === 'pub-legends' ? styles.segmentTextActive : null]}>
-            Pub Legends
-          </Text>
-        </Pressable>
         <Pressable
           style={[styles.segmentButton, activeSegment === 'challenges' ? styles.segmentButtonActive : null]}
           onPress={() => setActiveSegment('challenges')}
@@ -464,6 +454,16 @@ export const PubLegendsScreen = ({ navigation }: any) => {
         >
           <Text style={[styles.segmentText, activeSegment === 'challenges' ? styles.segmentTextActive : null]}>
             Challenges
+          </Text>
+        </Pressable>
+        <Pressable
+          style={[styles.segmentButton, activeSegment === 'pub-legends' ? styles.segmentButtonActive : null]}
+          onPress={() => setActiveSegment('pub-legends')}
+          accessibilityRole="button"
+          accessibilityState={{ selected: activeSegment === 'pub-legends' }}
+        >
+          <Text style={[styles.segmentText, activeSegment === 'pub-legends' ? styles.segmentTextActive : null]}>
+            Pub Legends
           </Text>
         </Pressable>
       </View>

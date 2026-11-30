@@ -46,10 +46,11 @@ assert.match(
 const expectedRoutePaths = [
   "MainTabs: {",
   "Feed: ''",
-  "People: 'people'",
-  "Record: 'record'",
-  "Legends: 'legends'",
-  "Profile: 'profile'",
+  // Redesign: new tab paths, with the old paths kept as aliases.
+  "People: { path: 'mates', alias: ['people'] }",
+  "Record: { path: 'log', alias: ['record'] }",
+  "Legends: { path: 'compete', alias: ['legends'] }",
+  "Profile: { path: 'me', alias: ['profile'] }",
   "UserProfile: 'users/:userId'",
   "PubLegendDetail: 'pub-legends/:pubKey'",
   "ChallengeDetail: 'challenges/:challengeSlug'",
@@ -60,6 +61,7 @@ const expectedRoutePaths = [
   "ChugVerification: 'chug-verification/:attemptId'",
   "FakeBeer: 'fake-beer'",
   "AdminTools: 'admin'",
+  "Settings: 'settings'",
 ];
 
 for (const routePath of expectedRoutePaths) {

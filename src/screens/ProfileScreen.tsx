@@ -3,9 +3,9 @@ import { View, Text, StyleSheet, Image, ScrollView, TouchableOpacity, Modal, Tex
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { colors } from '../theme/colors';
 import { typography } from '../theme/typography';
-import { Bell, BellOff, Camera, Edit2, LogOut, ShieldCheck, Users, X } from 'lucide-react-native';
+import { Camera, Edit2, Settings as SettingsIcon, Users, X } from 'lucide-react-native';
 import { supabase } from '../lib/supabase';
-import { confirmDestructive, showAlert } from '../lib/dialogs';
+import { showAlert } from '../lib/dialogs';
 import { deletePublicImageUrl, SelectedImage, uploadImageToBucket } from '../lib/imageUpload';
 import { ProfileStatsPanel } from '../components/ProfileStatsPanel';
 import { fetchChallengeAwards } from '../lib/challengeAwardsApi';
@@ -25,13 +25,6 @@ import { radius, shadows, spacing } from '../theme/layout';
 import { usePwaParityInsets } from '../theme/usePwaParityInsets';
 import { SkeletonProfile } from '../components/Skeleton';
 import { useFocused } from '../lib/useFocused';
-import {
-  disablePushNotifications,
-  enablePushNotifications,
-  getPushPermissionStatus,
-  getPushSupportInfo,
-  isCurrentlySubscribed,
-} from '../lib/pushNotifications';
 import { getCurrentTimezone } from '../lib/timezone';
 import * as ImagePicker from 'expo-image-picker';
 import { Beer, CalendarDays, MapPin } from 'lucide-react-native';
@@ -128,62 +121,16 @@ export const ProfileScreen = ({ route }: any) => {
   const [avatarCropAsset, setAvatarCropAsset] = useState<ImagePicker.ImagePickerAsset | null>(null);
   const [saving, setSaving] = useState(false);
 
-  const [pushSupported, setPushSupported] = useState(false);
-  const [pushUnsupportedReason, setPushUnsupportedReason] = useState<string | null>(null);
-  const [pushSubscribed, setPushSubscribed] = useState(false);
-  const [pushBusy, setPushBusy] = useState(false);
-  const [engagementBusy, setEngagementBusy] = useState(false);
-  const [pushReminderHintVisible, setPushReminderHintVisible] = useState(false);
   const showPushReminderHint = Boolean(route?.params?.showPushReminderHint);
 
+  // The push switch moved to Settings; forward old links to the hint there.
   useEffect(() => {
     if (!showPushReminderHint) return;
 
-    setPushReminderHintVisible(true);
     navigation.setParams({ showPushReminderHint: undefined });
+    navigation.navigate('Settings', { showPushReminderHint: true });
   }, [navigation, showPushReminderHint]);
 
-  const refreshPushState = useCallback(async () => {
-    const support = getPushSupportInfo();
-    setPushSupported(support.supported);
-    setPushUnsupportedReason(support.supported ? null : support.reason || null);
-    if (!support.supported) {
-      setPushSubscribed(false);
-      return;
-    }
-    setPushSubscribed(await isCurrentlySubscribed());
-  }, []);
-
-  const togglePush = async () => {
-    if (pushBusy) return;
-    setPushBusy(true);
-    try {
-      if (pushSubscribed) {
-        await disablePushNotifications();
-        setPushSubscribed(false);
-        showAlert('Push notifications off', 'You will no longer get push alerts on this device.');
-      } else {
-        const result = await enablePushNotifications();
-        if (result.ok) {
-          setPushSubscribed(true);
-          setPushReminderHintVisible(false);
-          showAlert('🍻 Push notifications on', 'We\'ll buzz you when someone cheers or invites you.');
-        } else {
-          const status = getPushPermissionStatus();
-          if (status === 'denied') {
-            showAlert(
-              'Notifications blocked',
-              'Notifications are blocked for Beerva. Re-enable them in your device or browser settings, then try again.'
-            );
-          } else {
-            showAlert('Could not enable push', result.reason || 'Please try again.');
-          }
-        }
-      }
-    } finally {
-      setPushBusy(false);
-    }
-  };
 
   const fetchProfile = async () => {
     try {
@@ -304,15 +251,8 @@ export const ProfileScreen = ({ route }: any) => {
   useFocusEffect(
     useCallback(() => {
       fetchProfile();
-      refreshPushState();
-    }, [refreshPushState])
+    }, [])
   );
-
-  const handleLogout = async () => {
-    confirmDestructive('Log Out', 'Are you sure you want to log out?', 'Log Out', () => {
-      supabase.auth.signOut();
-    });
-  };
 
   const openFollowModal = async (kind: FollowListKind) => {
     if (!profile?.id) return;
@@ -447,24 +387,6 @@ export const ProfileScreen = ({ route }: any) => {
   }
 
   const joinDate = profile?.updated_at ? new Date(profile.updated_at).toLocaleDateString('en-US', { month: 'long', year: 'numeric' }) : 'Recently';
-  const engagementPushesEnabled = profile?.engagement_pushes_enabled !== false;
-
-  const toggleEngagementPushes = async () => {
-    if (!profile?.id || engagementBusy) return;
-    const next = !engagementPushesEnabled;
-    setEngagementBusy(true);
-    setProfile((current: any) => (current ? { ...current, engagement_pushes_enabled: next } : current));
-    const { error } = await supabase
-      .from('profiles')
-      .update({ engagement_pushes_enabled: next })
-      .eq('id', profile.id);
-    if (error) {
-      console.error('Engagement push preference error:', error);
-      setProfile((current: any) => (current ? { ...current, engagement_pushes_enabled: !next } : current));
-      showAlert('Could not save', 'Try again in a moment.');
-    }
-    setEngagementBusy(false);
-  };
 
   return (
     <ScrollView
@@ -473,6 +395,16 @@ export const ProfileScreen = ({ route }: any) => {
       contentInsetAdjustmentBehavior="automatic"
     >
       <View style={[styles.header, { paddingTop: profileHeaderPaddingTop }]}>
+        <TouchableOpacity
+          style={[styles.settingsButton, { top: profileHeaderPaddingTop }]}
+          onPress={() => navigation.navigate('Settings')}
+          activeOpacity={0.75}
+          accessibilityRole="button"
+          accessibilityLabel="Settings"
+          hitSlop={8}
+        >
+          <SettingsIcon color={colors.text} size={20} />
+        </TouchableOpacity>
         <View style={styles.avatarContainer}>
           <StreakAvatar
             uri={profile?.avatar_url}
@@ -603,91 +535,6 @@ export const ProfileScreen = ({ route }: any) => {
         )}
       </View>
 
-      {pushReminderHintVisible && pushSupported && !pushSubscribed ? (
-        <View style={styles.pushReminderHint}>
-          <Bell color={colors.primary} size={18} />
-          <View style={styles.pushReminderHintTextWrap}>
-            <Text style={styles.pushReminderHintTitle}>This is the button</Text>
-            <Text style={styles.pushReminderHintText}>Tap it here whenever you want Beerva to buzz you about cheers, comments, invites, and updates.</Text>
-          </View>
-          <TouchableOpacity
-            style={styles.pushReminderHintClose}
-            onPress={() => setPushReminderHintVisible(false)}
-            activeOpacity={0.75}
-            accessibilityRole="button"
-            accessibilityLabel="Hide push notification hint"
-          >
-            <X color={colors.textMuted} size={16} />
-          </TouchableOpacity>
-        </View>
-      ) : null}
-
-      {pushSupported ? (
-        <TouchableOpacity
-          style={[styles.pushButton, pushSubscribed ? styles.pushButtonOn : styles.pushButtonOff]}
-          onPress={togglePush}
-          disabled={pushBusy}
-          activeOpacity={0.75}
-        >
-          {pushSubscribed ? (
-            <Bell color={colors.primary} size={20} />
-          ) : (
-            <BellOff color={colors.textMuted} size={20} />
-          )}
-          <Text style={[styles.pushButtonText, pushSubscribed ? styles.pushButtonTextOn : null]}>
-            {pushBusy
-              ? 'Working…'
-              : pushSubscribed
-                ? 'Push notifications enabled'
-            : 'Enable push notifications'}
-          </Text>
-        </TouchableOpacity>
-      ) : pushUnsupportedReason ? (
-        <View style={styles.pushHint}>
-          <BellOff color={colors.textMuted} size={18} />
-          <Text style={styles.pushHintText}>{pushUnsupportedReason}</Text>
-        </View>
-      ) : null}
-
-      <TouchableOpacity
-        style={[styles.pushButton, engagementPushesEnabled ? styles.pushButtonOn : styles.pushButtonOff]}
-        onPress={toggleEngagementPushes}
-        disabled={engagementBusy}
-        activeOpacity={0.75}
-        accessibilityRole="switch"
-        accessibilityState={{ checked: engagementPushesEnabled, disabled: engagementBusy }}
-        accessibilityLabel="Weekend reminders & weekly recap"
-      >
-        {engagementPushesEnabled ? (
-          <Bell color={colors.primary} size={20} />
-        ) : (
-          <BellOff color={colors.textMuted} size={20} />
-        )}
-        <Text style={[styles.pushButtonText, engagementPushesEnabled ? styles.pushButtonTextOn : null]}>
-          {engagementPushesEnabled
-            ? 'Weekend reminders & weekly recap on'
-            : 'Weekend reminders & weekly recap off'}
-        </Text>
-      </TouchableOpacity>
-
-      {profile?.is_admin === true ? (
-        <TouchableOpacity
-          style={styles.adminButton}
-          onPress={() => navigation.navigate('AdminTools')}
-          activeOpacity={0.75}
-          accessibilityRole="button"
-          accessibilityLabel="Open admin tools"
-        >
-          <ShieldCheck color={colors.primary} size={20} />
-          <Text style={styles.adminButtonText}>Admin tools</Text>
-        </TouchableOpacity>
-      ) : null}
-
-      <TouchableOpacity style={styles.logoutButton} onPress={handleLogout}>
-        <LogOut color={colors.danger} size={20} />
-        <Text style={styles.logoutText}>Log Out</Text>
-      </TouchableOpacity>
-
       <Modal visible={isEditing} animationType="slide" presentationStyle="pageSheet">
         <View style={styles.modalContainer}>
           <View style={[styles.modalHeader, { paddingTop: modalHeaderPaddingTop }]}>
@@ -811,6 +658,19 @@ const styles = StyleSheet.create({
   header: {
     alignItems: 'center',
     paddingBottom: 22,
+  },
+  settingsButton: {
+    position: 'absolute',
+    right: 16,
+    zIndex: 2,
+    width: 40,
+    height: 40,
+    borderRadius: radius.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.borderSoft,
   },
   avatarContainer: {
     position: 'relative',
@@ -1009,120 +869,6 @@ const styles = StyleSheet.create({
     ...typography.caption,
     color: colors.primary,
     fontWeight: '800',
-  },
-  pushButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginHorizontal: 16,
-    marginTop: 16,
-    paddingVertical: 14,
-    paddingHorizontal: 16,
-    borderRadius: 12,
-    borderWidth: 1,
-    gap: 10,
-  },
-  pushButtonOn: {
-    backgroundColor: colors.primarySoft,
-    borderColor: colors.primaryBorder,
-  },
-  pushButtonOff: {
-    backgroundColor: colors.surface,
-    borderColor: colors.borderSoft,
-  },
-  pushButtonText: {
-    ...typography.body,
-    fontWeight: '700',
-    color: colors.textMuted,
-  },
-  pushButtonTextOn: {
-    color: colors.primary,
-  },
-  pushReminderHint: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 10,
-    marginHorizontal: 16,
-    marginTop: 16,
-    padding: 14,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: colors.primaryBorder,
-    backgroundColor: colors.primarySoft,
-  },
-  pushReminderHintTextWrap: {
-    flex: 1,
-    minWidth: 0,
-  },
-  pushReminderHintTitle: {
-    ...typography.body,
-    color: colors.primary,
-    fontWeight: '900',
-  },
-  pushReminderHintText: {
-    ...typography.caption,
-    color: colors.text,
-    lineHeight: 18,
-    marginTop: 3,
-  },
-  pushReminderHintClose: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.card,
-    borderWidth: 1,
-    borderColor: colors.borderSoft,
-  },
-  pushHint: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    marginHorizontal: 16,
-    marginTop: 16,
-    padding: 14,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: colors.borderSoft,
-    backgroundColor: colors.surface,
-    gap: 10,
-  },
-  pushHintText: {
-    ...typography.caption,
-    flex: 1,
-    color: colors.textMuted,
-    lineHeight: 19,
-  },
-  adminButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 10,
-    minHeight: 50,
-    marginHorizontal: 16,
-    marginTop: 12,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: colors.primaryBorder,
-    backgroundColor: colors.primarySoft,
-  },
-  adminButtonText: {
-    ...typography.body,
-    color: colors.primary,
-    fontWeight: '800',
-  },
-  logoutButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 20,
-    marginTop: 20,
-    marginBottom: 40,
-    gap: 8,
-  },
-  logoutText: {
-    ...typography.h3,
-    color: colors.danger,
   },
   
   // Modal Styles

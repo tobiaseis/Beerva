@@ -182,8 +182,8 @@ assert.match(
 );
 assert.match(
   rootNavigatorSource,
-  /navigationRef\.navigate\('MainTabs', \{\s*screen: 'Profile',\s*params: \{ showPushReminderHint: true \},\s*\}\)/,
-  'Show me where should navigate to the Profile tab with the hint param'
+  /navigationRef\.navigate\('Settings', \{ showPushReminderHint: true \}\)/,
+  'Show me where should navigate to the push switch in Settings with the hint param'
 );
 assert.match(
   rootNavigatorSource,
@@ -191,21 +191,22 @@ assert.match(
   'authenticated root navigation should mount the push reminder prompt'
 );
 
-const profileScreenSource = fs.readFileSync(path.join(root, 'src/screens/ProfileScreen.tsx'), 'utf8');
+// The push switch and its hint moved from the profile to Settings in the redesign.
+const profileScreenSource = fs.readFileSync(path.join(root, 'src/screens/SettingsScreen.tsx'), 'utf8');
 assert.match(
   profileScreenSource,
   /route\?\.params\?\.showPushReminderHint/,
-  'Profile screen should read the push reminder hint route param'
+  'Settings should read the push reminder hint route param'
 );
 assert.match(
   profileScreenSource,
   /navigation\.setParams\(\{ showPushReminderHint: undefined \}\)/,
-  'Profile screen should clear the one-shot push reminder hint param'
+  'Settings should clear the one-shot push reminder hint param'
 );
 assert.match(
   profileScreenSource,
   /This is the button/,
-  'Profile screen should show contextual copy beside the push button'
+  'Settings should show contextual copy beside the push button'
 );
 assert.match(
   profileScreenSource,

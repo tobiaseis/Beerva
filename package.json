@@ -86,7 +86,9 @@
     "test:weekly-streaks": "node scripts/weeklyStreaks.test.js",
     "test:friday-nudge": "node scripts/fridayNudge.test.js",
     "test:weekly-recap": "node scripts/weeklyRecap.test.js",
-    "test:weekly-avatar-badge": "node scripts/weeklyAvatarBadge.test.js"
+    "test:weekly-avatar-badge": "node scripts/weeklyAvatarBadge.test.js",
+    "test:redesign-navigation": "node scripts/redesignNavigation.test.js",
+    "test:feature-reachability": "node scripts/featureReachability.test.js"
   },
   "dependencies": {
     "@expo-google-fonts/big-shoulders-display": "^0.2.3",
