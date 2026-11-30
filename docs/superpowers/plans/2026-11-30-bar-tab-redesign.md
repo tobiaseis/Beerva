@@ -1,0 +1,261 @@
+# Beerva "Bar Tab" Redesign Roadmap
+
+> **For agentic workers:** This is the roadmap and design spec for the whole redesign. It is not a step-by-step plan. Before each phase starts, write that phase's detailed TDD plan with superpowers:writing-plans, using this document and the approved mockups (Phase 0) as the spec. Then execute it with superpowers:subagent-driven-development or superpowers:executing-plans. Master must stay releasable after every phase.
+
+**Goal:** Redesign Beerva so it is easier to navigate, more engaging and unmistakably a pub app. It gets a new "bar tab" visual language, five clear tabs (Home · Compete · Log · Mates · Me), and engagement built into the screens instead of bolted on.
+
+**Architecture:** The redesign is front-end only, with the same Supabase backend. A new token layer and font, plus a small set of shared primitives (`Receipt`, `StatLine`, `ScreenHeader` and others), replace the per-screen styling. Navigation is restructured in `RootNavigator.tsx` with link aliases, so old URLs and push links keep working. The two huge screens are split into modules as they are redesigned: `FeedScreen.tsx` (2.8k lines) and `RecordScreen.tsx` (3.5k lines). Only two backend additions are planned: rank movement for challenges (Phase 5), and nothing else unless a phase plan says so.
+
+**Tech Stack:** Expo React Native + react-native-web PWA, React Navigation 7, `@expo-google-fonts`, Supabase, Node assertion tests in `scripts/`, Playwright screenshot harness (new, dev-only).
+
+---
+
+## 1. Goals And How We'll Know
+
+| Goal | Measure |
+| --- | --- |
+| Easier to navigate | Every feature is at most 2 taps from a tab. Nothing is hidden behind a sub-segment, as Challenges currently are inside Legends. Every screen has the same header and back behavior. |
+| Intuitive logging | With a session live, logging another drink takes 1 tap (repeat last) or 2 (pick). Starting a night takes at most 3 taps from anywhere. |
+| More engaging | The app gives a reason to open it every day: who's out now, your rank moving, your streak, the Sunday recap. Watch the weekly SQL from the retention analysis: people posting per week, and the share with push enabled. |
+| Distinctly Beerva | Every screen passes the checklist in § 3, and a screenshot of any screen could not belong to another app. |
+
+**Non-goals:** no backend rewrite, and no feature removed unless § 5 says where it went. The Beerva logo, the Righteous wordmark and the flame avatars stay.
+
+---
+
+## 2. Direction: The Bar Tab
+
+Beerva's world is the pub at night: dark wood, brass taps, a warm glow and the bar tab you settle at the end. Every screen is built from that material.
+
+### Palette (to confirm with a contrast check in Phase 0)
+
+| Token | Value | Use |
+| --- | --- | --- |
+| `room` | `#15110E` | App background (warm near-black, replacing navy `#0D121A`) |
+| `table` | `#211B17` | Cards and sheets. No border, a step lighter than the room |
+| `tableRaised` | `#2B241F` | Pressed states, the tab bar, modals |
+| `hairline` | `rgba(245,236,224,0.08)` | The only divider |
+| `text` | `#F5ECE0` | Warm white. Never pure `#FFF` |
+| `textMuted` | `#B3A595` | Secondary text (≥ 4.5:1 on `room`) |
+| `textSubtle` | `#7D7064` | Timestamps only (large or non-essential) |
+| `brass` | `#F0A93A` | The single accent: primary action, "you" highlights. Close to today's `#F7B53A` for brand continuity |
+| `brassInk` | `#1B130B` | Text on brass |
+| `paper` | `#F1E7D6` | Receipt surface (tabs, totals, recap) |
+| `paperInk` / `paperMuted` | `#2A2119` / `#7A6A58` | Text on paper |
+| `hops` / `danger` | `#8FBF5A` / `#E8614F` | Success and destructive actions |
+
+### Type
+
+- **Display:** *Big Shoulders Display* (pub-sign condensed), with *Barlow Condensed* as the fallback if the older Expo package (0.2.3) misbehaves. Used for screen titles, big numbers, receipt totals and ranks. Both cover æ ø å.
+- **Body:** Inter, unchanged.
+- **Numbers** in lists and receipts use `fontVariant: ['tabular-nums']` so columns line up.
+- **Wordmark:** Righteous, for the logo only.
+- **Rules:** sentence case everywhere. No uppercase or letter-spaced labels under 15px. The 19 existing uppercase label styles go.
+
+### Surfaces (three, and only three)
+
+1. **Room:** the background.
+2. **Table:** content cards. No border, radius 14, one containment layer, and never a card inside a card.
+3. **Receipt:** cream paper with dashed rules, a torn or zig-zag top edge, and lined-up rows with a total line. Reserved for "the tab": a session's drinks, a night's total, the weekly recap, your challenge standing. It's the signature, so it appears sparingly and always means "your numbers".
+
+### Icons, accent, motion, voice
+
+- **Icons:** Lucide plus the Beerva beer mark only. No emoji in UI chrome (today 🔥 🍺 🍻 appear in stat tiles and labels). Emoji stay allowed in user content and push text. The flame stays as the animated avatar ring and is drawn, not an emoji.
+- **Accent:** brass marks the primary action on a screen and things that are *yours*: your rank row, your streak, your live timer. Numbers are warm white, not gold.
+- **Motion** has a purpose:
+  - a "clink" scale plus haptic on cheers
+  - a slow pulse on the live timer
+  - the receipt "printing" in on the recap (translate and opacity, ≤ 250 ms)
+  - everything off under reduced motion
+- **Voice:** short and warm with a wink. No "Unlock…!" and no exclamation spam. Danish words are fine where they're the real word ("genstande" in Danish copy).
+
+---
+
+## 3. Distinctiveness Checklist (adapted from Hallmark)
+
+Every phase's screenshots are reviewed against this list before merging:
+
+1. No uppercase or tracked labels under 15px.
+2. No middle-dot meta strings (`A · B · C`) and no arrows glued to link text (`See your week →`). Use layout, not punctuation.
+3. No emoji standing in for icons, and one icon family.
+4. No grid of identical icon-number-label tiles. Show stats as a receipt, a sentence or a single hero number with context.
+5. No card inside a card. Nothing separated the same way everywhere: vary between room, table and receipt.
+6. Brass covers at most about 5% of any screen.
+7. No pure black or white. Every neutral is warm-tinted.
+8. Display font for headings and numbers, Inter for reading.
+9. Contrast: body text ≥ 4.5:1, large text, icons and focus rings ≥ 3:1. Visible focus on web. Hit targets ≥ 44 px.
+10. Reduced motion respected. No bounce easing on UI state.
+11. No drawn illustrations in empty states (today's `EmptyIllustration` halo SVGs). An empty state shows real next steps or real content from mates.
+12. No celebratory toast for something already visible.
+
+---
+
+## 4. Navigation
+
+### Tabs
+
+| Tab | Contains | Notes |
+| --- | --- | --- |
+| **Home** | Feed, "Out now" strip, Sunday recap card, active challenge card, notifications bell | Replaces Feed. The bell shows an unread count |
+| **Compete** | Challenges first (active, upcoming, past), then Pub Legends | Replaces Legends. Challenges are no longer hidden in a segment |
+| **Log** (centre) | Start a night, or the live session | The tab icon becomes a live timer ("1:24") with a brass pulse while a session is active |
+| **Mates** | Find and follow, who's out now (full list), suggestions, invite link | Replaces People |
+| **Me** | Your tab (receipt of this week), weekly streak, recap, trophies, nights in a row; gear for Settings | Replaces Profile |
+
+**New stack screen: Settings.** It holds push on/off, weekend reminders and recap, account, sign out, and the admin tools entry. These leave the profile body.
+
+### Where everything goes
+
+| Today | After |
+| --- | --- |
+| Feed tab | Home |
+| Live mates button and sheet (feed header) | "Out now" strip at the top of Home; full list in Mates |
+| Bell (feed header only) | Home header, with an unread badge on the bell |
+| Active challenge banner (feed) | Card on Home; full list in Compete |
+| Legends tab → Challenges segment | Compete (top section) |
+| Legends tab → Pub Legends segment | Compete (below challenges) |
+| People tab | Mates |
+| Record tab | Log |
+| Profile stats panel, trophies | Me |
+| "See your week" link on profile | Me ("This week" receipt) and a Home card from Sunday 18:00 to Tuesday |
+| Push toggle, weekend reminders toggle, admin link, sign out | Settings (gear on Me) |
+| Fake beer easter egg (long-press the wordmark) | Unchanged |
+| Post detail, user profile, pub legend detail, challenge detail, notifications, hangover rating, chug verification, edit session, weekly recap | Same screens, restyled in their phase |
+
+### Links stay working
+
+- Tab routes are renamed in code (`Home`, `Compete`, `Log`, `Mates`, `Me`). The old web paths (`/people`, `/legends`, `/record`, `/profile`) stay as React Navigation `alias` entries.
+- Push links (`?post=`, `?challenge=`, `?hangover=`, `?recap=`, `?tab=record`, `?notifications=1`) keep working unchanged. `?tab=record` opens Log.
+- The contract tests that pin tab names and geometry are updated on purpose in Phase 2, with the old and new values listed in that phase's plan: `floatingBottomNav`, `nativePwaParity`, `navigationBack` and `feedHeader`.
+
+---
+
+## 5. Screens
+
+**Home**
+- **Header:** the Righteous wordmark (easter egg intact) and a bell with its count.
+- **"Out now" strip:** avatars of mates with a live session; tap one for their live photos (existing preview). Hidden when nobody is out.
+- **Contextual cards**, at most one at a time, in this priority:
+  - recap (Sunday 18:00 to Tuesday)
+  - streak at risk (Thursday to Sunday, if not out this week)
+  - active challenge (your rank and movement)
+- **Feed.**
+
+**Post card** (session and crawl share one layout)
+- The place comes first: the pub name in the display face, the author, time and "🔥 N nights in a row" as a quiet line.
+- A photo, if there is one. Without a photo, a strong typographic place block (and on your own posts, an "Add a photo" nudge) instead of an empty-looking card.
+- Drinks: a one-line summary. "More stats" opens a mini receipt (drinks, units, ABV) instead of rows of pills.
+- Actions: cheers (with the clink), comment, and "Seen by" on your own posts.
+
+**Post detail and notifications**
+- Same card on top, then comments.
+- Notifications grouped as Today, This week and Earlier, with actions inline (rate hangover, see your week, log a night, accept invite).
+
+**Compete**
+- **Challenges:** cards showing your rank, a movement arrow since Monday, your total and nights out. Joined challenges first, open-to-join next, then past ones.
+- **Challenge detail:** the leaderboard as a tab sheet:
+  - rank, name, nights out and units in tabular columns
+  - #1 marked with a brass tap handle
+  - your row highlighted
+  - local/global toggle kept
+- **Pub Legends:** your pubs, friends' pubs and the top regulars, restyled. The detail screen keeps its data.
+
+**Log**
+- **Idle:**
+  - one big "Start a night" with nearby pubs, recent pubs and pub roulette
+  - a crawl toggle
+  - nothing else
+- **Live** (replaces the long Record form):
+  - a big timer and the pub name
+  - the running tab as a receipt: drinks so far, live units total
+  - quick-add buttons for your last three drinks (1 tap) and "Other…" (the existing `BeerDraftForm`)
+  - photo, buddies, chug and the next crawl stop as secondary actions
+  - "End night" in brass
+- **Publish:**
+  - a summary receipt
+  - caption with mentions
+  - photo nudge and visibility, then post
+  - trophies unlocked shown once, after posting
+- The 3.5k-line `RecordScreen.tsx` is split into `log/` modules (`LogIdle`, `LogLive`, `LogPublish`, `useActiveSession`) while being redesigned. Behaviour stays covered by the existing record and chug tests.
+
+**Mates**
+- Search on top.
+- "Out now" (full list).
+- Suggestions: people your mates follow, then pub regulars you've crossed paths with.
+- Your followers and following.
+- An invite link via the native share sheet (the PWA URL).
+
+**Me**
+- **Header:** avatar with flame and weekly badge, the name, and the weekly streak line with its "keep it" hint.
+- **"This week" receipt:** your nights, units and seen-by, opening the full recap.
+- **Highlights:** best session, nights in a row and unique pubs as one sentence-style block, not four tiles.
+- **Trophy cabinet** as coasters (round, printed look). Locked ones are blank coasters with the requirement.
+- **Gear for Settings.**
+
+**Weekly recap**
+- A full receipt: header with the week, one line per night (day, pub, units), a total, then seen-by, cheers, streak, challenge standing and "Who was out".
+- The week arrows stay.
+- Easy to screenshot and share.
+
+**Auth and profile setup:** restyled to the new tokens only.
+
+---
+
+## 6. Engagement Built Into The Redesign
+
+| Feature | Data | Phase |
+| --- | --- | --- |
+| "Out now" strip on Home | Existing `get_live_mate_sessions` | 3 |
+| Contextual card (recap, streak at risk, challenge) | Existing `get_weekly_recap`, `get_weekly_streaks`, challenge summaries | 3 |
+| Live timer on the Log tab | Existing active session | 2 |
+| One-tap repeat of recent drinks | Existing session beers (client) | 4 |
+| Rank movement "↑2 since Monday" | **New** RPC `get_challenge_rank_movement(challenge_id)`: the leaderboard computed with an `as_of` cutoff at this week's start, diffed against now. Verified on Postgres like the earlier RPCs | 5 |
+| Mates suggestions | **New** RPC `get_mate_suggestions()`: friends-of-friends plus shared pubs, excluding people already followed | 6 |
+| Invite link | Native share sheet, no backend | 6 |
+
+---
+
+## 7. Phases
+
+Every phase ships to master on its own: tests green, screenshots reviewed against § 3, and the Android APK built at the end of phases 2, 4 and 7.
+
+| Phase | Scope | Done when |
+| --- | --- | --- |
+| **0. Mockups and sign-off** | Static mockups of Home, Log (live), Compete, challenge leaderboard, Me and the recap in the bar-tab material, at phone size. Font chosen (Big Shoulders vs Barlow Condensed) and palette contrast checked | You approve the mockups. Their numbers become the token values |
+| **1. Foundation** | Tokens (`src/theme/` rewritten to § 2), display font loaded in `App.tsx`, primitives (`Receipt`, `ReceiptRow`, `StatLine`, `ScreenHeader`, `Button` variants, `Chip`, `Coaster`), icon policy. A Playwright screenshot harness with fixture data (`scripts/qa/`, dev-only, reusing the mocked-Supabase approach from this session) | Old screens still render on the new tokens with no regressions. The harness produces before and after shots of 12 screens |
+| **2. Navigation** | New tabs and names, aliases for old paths, the Compete shell (existing Challenges and Pub Legends lists moved in), the Settings screen (toggles and admin moved), the live-timer Log tab, the unread badge, and contract tests updated on purpose | Every row in § 4 "Where everything goes" holds. All push links and old URLs open the right screen |
+| **3. Home** | Header, "Out now" strip, contextual card, new post card for sessions and crawls, post detail, grouped notifications. Split `FeedScreen.tsx` into `home/` modules | § 5 Home is met. Feed, cheers, comments, seen-by and pagination tests pass |
+| **4. Log** | Idle, live and publish flows. Quick-add. Split `RecordScreen.tsx` into `log/` modules | A drink takes 1 to 2 taps while live. All record, chug, crawl, photo and buddy tests pass |
+| **5. Compete** | Challenge list and detail as the tab sheet, the rank-movement RPC, Pub Legends restyled | Movement is correct on Postgres (new check), and the leaderboard passes § 3 |
+| **6. Me and Mates** | Me with the "This week" receipt and trophy coasters, Settings polish, the recap as a full receipt, Mates with suggestions and invites, user profile restyled | § 5 Me, Mates and recap are met |
+| **7. Polish and QA** | Empty states without drawn illustrations, motion pass, accessibility pass (contrast, focus, targets, screen-reader labels), a full § 3 screenshot audit at 360 and 390 px, the Android APK, and the user announcement post | Every screen passes § 3 with no open item |
+
+---
+
+## 8. Testing Strategy
+
+- **Existing Node tests stay the safety net.** Tests that pin the old look are rewritten in the phase that changes it, with the old assertion and the new one listed in the phase plan, and never deleted silently:
+  - `appThemeTokens`, `appThemeScreens`, `floatingBottomNav`, `nativePwaParity`
+  - `feedCardRedesign`, `feedHeader`, `profileStatsPanel`, `streakFlame`
+- **Each phase adds contract tests for its new primitives and screens,** following the source-assertion style used across `scripts/`.
+- **Screenshot harness (Phase 1):** every phase attaches before and after shots at 360×780 and 390×844, light on data and heavy on data (the long names, 30w badges and empty states that broke layouts before).
+- **New RPCs** are checked on a real Postgres engine (PGlite), with the same approach as the streak and recap checks.
+
+---
+
+## 9. Risks
+
+| Risk | Mitigation |
+| --- | --- |
+| Two giant screens (Feed 2.8k lines, Record 3.5k) make edits risky | Split them into modules in the phase that redesigns them, behaviour-first, with existing tests passing before any visual change |
+| Old Android app versions see new push types but old screens | Ship the APK at phases 2, 4 and 7. Push links already fall back to the notifications list |
+| Font flash on the PWA | `App.tsx` already waits for fonts before rendering. Add the display font to the same `useFonts` call |
+| Cream receipt overused, which breaks the signature | Receipt is reserved for "your numbers" (§ 2), checked in the § 3 review |
+| Navigation rename breaks bookmarked URLs | `alias` paths plus a test that opens each old path |
+| Scope creep | Anything not in § 5 or § 6 goes on a "later" list in the phase plan, not into the phase |
+
+---
+
+## 10. Next Step
+
+Phase 0: build the six mockups and approve the direction, font and palette. Then write the detailed Phase 1 plan from the approved values.
