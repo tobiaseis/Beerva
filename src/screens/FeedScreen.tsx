@@ -52,6 +52,7 @@ import { ChallengeSummary, formatChallengeProgress } from '../lib/challenges';
 import { fetchJoinedActiveChallengeSummary, joinChallenge } from '../lib/challengesApi';
 import { fetchOfficialPostLinkedChallengeSummaries } from '../lib/officialFeedPostsApi';
 import { OfficialFeedPostCard } from '../components/OfficialFeedPostCard';
+import { MateChallengeResultCard } from '../components/compete/MateChallengeResultCard';
 import { FakeBeerUnlockOverlay } from '../components/FakeBeerUnlockOverlay';
 import { OutNowStrip } from '../components/OutNowStrip';
 import { HomeContextCard } from '../components/HomeContextCard';
@@ -824,6 +825,7 @@ export const FeedScreen = ({ route }: any) => {
   const loadedSessionCountRef = useRef(0);
   const loadedCrawlCountRef = useRef(0);
   const loadedOfficialPostCountRef = useRef(0);
+  const loadedMateChallengeCountRef = useRef(0);
   const hasMoreRef = useRef(true);
   const loadingMoreRef = useRef(false);
   const refreshingRef = useRef(false);
@@ -928,6 +930,7 @@ export const FeedScreen = ({ route }: any) => {
     const sessionOffset = reset ? 0 : loadedSessionCountRef.current;
     const crawlOffset = reset ? 0 : loadedCrawlCountRef.current;
     const officialOffset = reset ? 0 : loadedOfficialPostCountRef.current;
+    const mateOffset = reset ? 0 : loadedMateChallengeCountRef.current;
     const requestId = latestRequestIdRef.current + 1;
     latestRequestIdRef.current = requestId;
     const isLatestRequest = () => requestId === latestRequestIdRef.current;
@@ -948,6 +951,7 @@ export const FeedScreen = ({ route }: any) => {
         sessionOffset,
         crawlOffset,
         officialOffset,
+        mateOffset,
         pageSize: FEED_PAGE_SIZE,
         timeoutMs: FEED_REQUEST_TIMEOUT_MS,
       });
@@ -959,6 +963,7 @@ export const FeedScreen = ({ route }: any) => {
       loadedSessionCountRef.current = sessionOffset + result.loadedSessionCount;
       loadedCrawlCountRef.current = crawlOffset + result.loadedCrawlCount;
       loadedOfficialPostCountRef.current = officialOffset + result.loadedOfficialPostCount;
+      loadedMateChallengeCountRef.current = mateOffset + result.loadedMateChallengeCount;
       setHasMore(result.hasMore);
       hasMoreRef.current = result.hasMore;
 
@@ -1718,6 +1723,15 @@ export const FeedScreen = ({ route }: any) => {
   }, [navigation]);
 
   const renderSession = useCallback(({ item }: { item: FeedItem }) => {
+    if (item.type === 'mate_challenge') {
+      return (
+        <MateChallengeResultCard
+          result={item.result}
+          onOpen={(challengeId) => navigation.navigate('MateChallenge', { challengeId })}
+        />
+      );
+    }
+
     if (item.type === 'official_post') {
       return (
         <OfficialFeedPostCard

@@ -6,6 +6,7 @@ import { withTimeout } from './timeouts';
 import { fetchPublishedPubCrawlsForFeedPage } from './pubCrawlsApi';
 import { fetchContentMentionsForSources } from './mentions';
 import { fetchOfficialFeedPostsForFeedPage, fetchOfficialPostLinkedChallengeSummaries } from './officialFeedPostsApi';
+import { fetchMateChallengeFeedPage } from './mateChallengesApi';
 import { fetchSessionBuddySummaries, SessionBuddy } from './sessionBuddies';
 import { mapChugAttemptRow, SessionChugAttempt, SessionChugAttemptRow } from './chugAttempts';
 import { FeedItem } from './feedTypes';
@@ -21,6 +22,7 @@ export type FetchFeedPageArgs = {
   sessionOffset: number;
   crawlOffset: number;
   officialOffset: number;
+  mateOffset?: number;
   pageSize: number;
   timeoutMs: number;
 };
@@ -33,6 +35,7 @@ export type FetchFeedPageResult = {
   loadedSessionCount: number;
   loadedCrawlCount: number;
   loadedOfficialPostCount: number;
+  loadedMateChallengeCount: number;
   officialPostChallengesById: Map<string, ChallengeSummary>;
 };
 
@@ -44,6 +47,7 @@ const emptyFeedPage = (currentUserId: string | null = null): FetchFeedPageResult
   loadedSessionCount: 0,
   loadedCrawlCount: 0,
   loadedOfficialPostCount: 0,
+  loadedMateChallengeCount: 0,
   officialPostChallengesById: new Map<string, ChallengeSummary>(),
 });
 
@@ -55,6 +59,7 @@ const fetchFeedPageViaClientHydration = async ({
   sessionOffset,
   crawlOffset,
   officialOffset,
+  mateOffset = 0,
   pageSize,
   timeoutMs,
 }: FetchFeedPageArgs): Promise<FetchFeedPageResult> => {
@@ -81,7 +86,7 @@ const fetchFeedPageViaClientHydration = async ({
   const followingIds = ((followsData || []) as FollowRow[]).map((follow) => follow.following_id);
   const feedUserIds = Array.from(new Set([user.id, ...followingIds]));
 
-  const [sessionsResult, crawlsResult, officialPostsResult] = await withTimeout(
+  const [sessionsResult, crawlsResult, officialPostsResult, mateResultsResult] = await withTimeout(
     Promise.all([
       supabase
         .from('sessions')
@@ -112,6 +117,8 @@ const fetchFeedPageViaClientHydration = async ({
         .range(sessionOffset, sessionOffset + pageSize),
       fetchPublishedPubCrawlsForFeedPage(feedUserIds, pageSize, crawlOffset),
       fetchOfficialFeedPostsForFeedPage(pageSize, officialOffset),
+      // One extra, like the others, to know whether more follow. Never throws.
+      fetchMateChallengeFeedPage(pageSize + 1, mateOffset),
     ]),
     timeoutMs,
     'Feed items are taking too long.'
@@ -120,10 +127,14 @@ const fetchFeedPageViaClientHydration = async ({
   if (sessionsResult.error) throw sessionsResult.error;
 
   const rawRows = (sessionsResult.data || []) as any[];
-  const hasMore = rawRows.length > pageSize || crawlsResult.hasMore || officialPostsResult.length > pageSize;
+  const hasMore = rawRows.length > pageSize
+    || crawlsResult.hasMore
+    || officialPostsResult.length > pageSize
+    || mateResultsResult.length > pageSize;
   const sessionRows = rawRows.slice(0, pageSize);
   const crawls = crawlsResult.crawls;
   const officialPosts = officialPostsResult.slice(0, pageSize);
+  const mateResults = mateResultsResult.slice(0, pageSize);
   const sessionIds = sessionRows.map((session) => session.id);
 
   const authorIds = Array.from(new Set([
@@ -241,6 +252,13 @@ const fetchFeedPageViaClientHydration = async ({
     } as any,
   }));
 
+  const pageMateResults = mateResults.map((result): FeedItem => ({
+    type: 'mate_challenge',
+    id: `mate-${result.id}`,
+    publishedAt: result.endsAt,
+    result,
+  }));
+
   const pageOfficialPosts = officialPosts.map((post): FeedItem => ({
     type: 'official_post',
     id: post.id,
@@ -330,13 +348,14 @@ const fetchFeedPageViaClientHydration = async ({
   });
 
   return {
-    items: sortFeedItemsByPublishedAt([...hydratedPageSessions, ...hydratedPageCrawls, ...pageOfficialPosts]),
+    items: sortFeedItemsByPublishedAt([...hydratedPageSessions, ...hydratedPageCrawls, ...pageOfficialPosts, ...pageMateResults]),
     currentUserId,
     followedUserCount: followingIds.length,
     hasMore,
     loadedSessionCount: sessionRows.length,
     loadedCrawlCount: crawlsResult.loadedCount,
     loadedOfficialPostCount: officialPosts.length,
+    loadedMateChallengeCount: mateResults.length,
     officialPostChallengesById: officialPostChallengeSummaries,
   };
 };

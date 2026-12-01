@@ -1,5 +1,6 @@
 import type { ContentMention } from './mentions';
 import type { OfficialFeedPost } from './officialFeedPosts';
+import type { MateChallengeResult } from './mateChallenges';
 import type { PubCrawl } from './pubCrawls';
 import type { SessionBeer } from './sessionBeers';
 import type { SessionBuddy } from './sessionBuddies';
@@ -65,4 +66,5 @@ export type FeedSession = {
 export type FeedItem =
   | { type: 'session'; id: string; publishedAt: string; session: FeedSession }
   | { type: 'pub_crawl'; id: string; publishedAt: string; crawl: PubCrawl }
-  | { type: 'official_post'; id: string; publishedAt: string; post: OfficialFeedPost };
+  | { type: 'official_post'; id: string; publishedAt: string; post: OfficialFeedPost }
+  | { type: 'mate_challenge'; id: string; publishedAt: string; result: MateChallengeResult };
