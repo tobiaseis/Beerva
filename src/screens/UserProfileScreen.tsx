@@ -1,7 +1,7 @@
 import React, { useCallback, useState } from 'react';
 import { ActivityIndicator, Alert, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
-import { ArrowLeft, Beer, CalendarDays, MapPin, UserCheck, UserPlus } from 'lucide-react-native';
+import { ArrowLeft, Beer, CalendarDays, MapPin, Swords, UserCheck, UserPlus } from 'lucide-react-native';
 
 import { CachedImage } from '../components/CachedImage';
 import { IgnoredDrinkBadge } from '../components/IgnoredDrinkBadge';
@@ -457,19 +457,32 @@ export const UserProfileScreen = ({ navigation, route }: any) => {
             </TouchableOpacity>
             
             {isMutual && (
-              <TouchableOpacity
-                style={styles.inviteButton}
-                onPress={inviteToDrink}
-                disabled={inviteLoading}
-                activeOpacity={0.75}
-              >
-                {inviteLoading ? (
-                  <ActivityIndicator color={colors.background} size="small" />
-                ) : (
-                  <Beer color={colors.background} size={18} />
-                )}
-                <Text style={styles.inviteButtonText}>{inviteLoading ? 'Sending' : 'Invite to drink'}</Text>
-              </TouchableOpacity>
+              <>
+                <TouchableOpacity
+                  style={styles.inviteButton}
+                  onPress={inviteToDrink}
+                  disabled={inviteLoading}
+                  activeOpacity={0.75}
+                >
+                  {inviteLoading ? (
+                    <ActivityIndicator color={colors.background} size="small" />
+                  ) : (
+                    <Beer color={colors.background} size={18} />
+                  )}
+                  <Text style={styles.inviteButtonText}>{inviteLoading ? 'Sending' : 'Invite to drink'}</Text>
+                </TouchableOpacity>
+                {/* Two taps to a challenge: this, then Send. */}
+                <TouchableOpacity
+                  style={styles.challengeButton}
+                  onPress={() => navigation.navigate('NewMateChallenge', { mateId: profileId })}
+                  activeOpacity={0.75}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Challenge ${profile?.username || 'this mate'}`}
+                >
+                  <Swords color={colors.onPrimary} size={18} />
+                  <Text style={styles.challengeButtonText}>Challenge</Text>
+                </TouchableOpacity>
+              </>
             )}
           </View>
         )}
@@ -662,6 +675,8 @@ const styles = StyleSheet.create({
   },
   actionButtons: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
     gap: 10,
     marginTop: 4,
   },
@@ -676,6 +691,20 @@ const styles = StyleSheet.create({
   },
   inviteButtonText: {
     color: colors.background,
+    fontSize: 16,
+    fontWeight: '800',
+  },
+  challengeButton: {
+    minHeight: 44,
+    borderRadius: radius.pill,
+    paddingHorizontal: 18,
+    backgroundColor: colors.primary,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  challengeButtonText: {
+    color: colors.onPrimary,
     fontSize: 16,
     fontWeight: '800',
   },
