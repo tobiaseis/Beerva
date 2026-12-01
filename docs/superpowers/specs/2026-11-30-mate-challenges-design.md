@@ -23,7 +23,7 @@ The feature should be very easy, intuitive and fun: two taps to challenge a mate
 - No other scoring than alcohol units; no target challenges ("reach 20 units").
 - No "you've been overtaken" pushes.
 - No chat or comments on a challenge.
-- No changes to official challenges, Admin tools or the challenge finalizer edge function.
+- No changes to official challenges, Admin tools or the challenge finalizer edge function. The `send-push` edge function does change: it words each push by type.
 
 ## Rules
 
@@ -152,7 +152,7 @@ Mate challenges get their own tables and functions. They share only the units fo
 | --- | --- |
 | `id` | uuid, primary key |
 | `created_by` | references `auth.users`, on delete cascade |
-| `title` | text, null for the default name; at most 40 characters |
+| `title` | text, never null: the name the creator gave, or the default name ("Tonight", "10 Dec to 12 Dec") worked out at creation; at most 40 characters |
 | `stakes` | text, null or at most 80 characters |
 | `length_kind` | `tonight`, `weekend`, `week` or `custom` |
 | `visibility` | `private` or `mates` |
@@ -188,7 +188,7 @@ Mate challenges get their own tables and functions. They share only the units fo
 | `rematch_mate_challenge(challenge_id)` | anyone who was `in` when it ended | creates a new challenge with the same length kind (custom keeps its length in days, starting today) and invites everyone else who was in |
 | `get_mate_challenges()` | signed-in user | everything Compete needs: invitations, your challenges with place, leader, gap and time left, and watchable visible challenges |
 | `get_mate_challenge(challenge_id)` | anyone who can see it | the challenge, the viewer's role, and the standings (place, user, name, avatar, units, status) |
-| `get_mate_challenge_feed(before, page_size)` | signed-in user | settled visible challenges for the Home feed, newest first |
+| `get_mate_challenge_feed(page_offset, page_size)` | signed-in user | settled visible challenges for the Home feed, newest first, paged by offset like the other feed sources |
 | `get_mate_challenge_wins(user_id)` | signed-in user | the number of challenges that user won |
 | `settle_due_mate_challenges(batch_size)` | cron (service) only | settles ended, uncancelled, unsettled challenges, idempotently |
 
@@ -209,7 +209,7 @@ Running it twice does nothing the second time. The feed and win counts read the 
 
 ### Notifications
 
-The four new types are added to `notifications_type_check`, with `reference_id` set to the challenge id. The push webhook already sends every notification row, and `notificationMessages` maps the new types to their text and to the challenge page.
+The four new types are added to `notifications_type_check`, with `reference_id` set to the challenge id. The push webhook already sends every notification row. The `send-push` edge function words each push by type, so it gains the four types and a link to the challenge page (`/?mate_challenge=<id>`). It takes its wording from `supabase/functions/_shared/mateChallengeCopy.ts`, which the app's notifications list also uses, and it must be redeployed.
 
 ### App
 
@@ -226,8 +226,9 @@ New data and screens:
 
 - `src/lib/mateChallengesApi.ts`: the RPC calls. Each returns empty data and logs on failure, so Compete still loads if the migration is not deployed yet.
 - `src/screens/MateChallengeScreen.tsx`: the challenge page.
-- `src/components/compete/MateChallengeForm.tsx`: the form, as a sheet.
-- `src/components/compete/MateChallengeCard.tsx`: the card.
+- `src/screens/NewMateChallengeScreen.tsx`: the form, a screen that slides up from the bottom (route `NewMateChallenge`, link `/challenge-a-mate`), also used for "Invite more".
+- `src/components/compete/MateChallengeCard.tsx`: the Compete card.
+- `src/components/compete/MateChallengeNotificationCard.tsx`, `MateChallengeLiveLine.tsx` and `MateChallengeResultCard.tsx`: the notification row, the Log line and the Home result.
 
 Changes to existing screens and modules:
 
@@ -278,5 +279,6 @@ Changes to existing screens and modules:
 ## Rollout
 
 1. Deploy the migration with `npx supabase db push`. It creates the tables, policies, functions, notification types and the cron job.
-2. Deploy the web app and build the Android APK.
-3. Older app versions keep working, because nothing they use changes.
+2. Deploy the push sender: `npx supabase functions deploy send-push`.
+3. Deploy the web app and build the Android APK.
+4. Older app versions keep working, because nothing they use changes.
