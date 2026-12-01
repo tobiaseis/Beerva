@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, Platform, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
-import { ArrowLeft, ChevronRight, Clock, Crown, Flame, MapPin } from 'lucide-react-native';
+import { ArrowLeft, ChevronRight, Clock, Crown, Flame, MapPin, Swords } from 'lucide-react-native';
 
 import { CachedImage } from '../components/CachedImage';
 import { EmptyState } from '../components/EmptyState';
@@ -14,9 +14,15 @@ import {
 
 type ChallengeListRow =
   | { kind: 'header'; key: string; title: string }
-  | { kind: 'challenge'; key: string; group: ChallengeGroupKey; challenge: ChallengeSummary };
+  | { kind: 'challenge'; key: string; group: ChallengeGroupKey; challenge: ChallengeSummary }
+  | { kind: 'mate-intro'; key: string }
+  | { kind: 'mate'; key: string; challenge: MateChallengeSummary };
 import { fetchChallengeStandings, fetchOfficialChallenges, joinChallenge } from '../lib/challengesApi';
 import { ChallengeCard } from '../components/compete/ChallengeCard';
+import { MateChallengeCard } from '../components/compete/MateChallengeCard';
+import { showAlert } from '../lib/dialogs';
+import { groupMateChallenges, MateChallengeSummary } from '../lib/mateChallenges';
+import { fetchMateChallenges, respondToMateChallenge } from '../lib/mateChallengesApi';
 import { TapHandle } from '../components/compete/TapHandle';
 import {
   formatHoursSinceLastDrink,
@@ -88,6 +94,9 @@ export const PubLegendsScreen = ({ navigation }: any) => {
   const [legendsErrorMessage, setLegendsErrorMessage] = useState<string | null>(null);
   const [challengesErrorMessage, setChallengesErrorMessage] = useState<string | null>(null);
   const [joiningChallengeIds, setJoiningChallengeIds] = useState<Set<string>>(() => new Set());
+  // Null until loaded, and while mate challenges are not deployed: hidden.
+  const [mateChallenges, setMateChallenges] = useState<MateChallengeSummary[] | null>(null);
+  const [respondingMateIds, setRespondingMateIds] = useState<Set<string>>(() => new Set());
   const requestIdRef = useRef(0);
   const hasLoadedOnce = useRef(false);
 
@@ -136,9 +145,19 @@ export const PubLegendsScreen = ({ navigation }: any) => {
       setChallengesErrorMessage(null);
       // Standings (movement since Monday, nights out) are extra detail and
       // resolve to an empty map on failure, so they never block the list.
-      const [rows, nextStandings] = await Promise.all([fetchOfficialChallenges(), fetchChallengeStandings()]);
+      // Mate challenges load beside the official ones; if they fail, the last
+      // list stays up rather than blocking official challenges.
+      const [rows, nextStandings, nextMateChallenges] = await Promise.all([
+        fetchOfficialChallenges(),
+        fetchChallengeStandings(),
+        fetchMateChallenges().catch((error) => {
+          console.warn('Mate challenges unavailable:', error);
+          return undefined;
+        }),
+      ]);
       setChallenges(rows);
       setStandings(nextStandings);
+      if (nextMateChallenges !== undefined) setMateChallenges(nextMateChallenges);
     } catch (error) {
       console.error('Challenges fetch error:', error);
       setChallengesErrorMessage(error instanceof Error ? error.message : 'Could not load challenges.');
@@ -386,14 +405,86 @@ export const PubLegendsScreen = ({ navigation }: any) => {
     );
   }, [friendLeaderboardMode, navigation]);
 
-  const challengeRows = useMemo<ChallengeListRow[]>(() => groupChallenges(challenges).flatMap((group) => [
-    { kind: 'header' as const, key: `group-${group.key}`, title: group.title },
-    ...group.challenges.map((challenge) => ({ kind: 'challenge' as const, key: challenge.id, group: group.key, challenge })),
-  ]), [challenges]);
+  const mateNow = useMemo(() => new Date(), [mateChallenges]);
+
+  const openMateChallenge = useCallback((challenge: MateChallengeSummary) => {
+    hapticLight();
+    navigation.getParent()?.navigate('MateChallenge', { challengeId: challenge.id });
+  }, [navigation]);
+
+  const openNewMateChallenge = useCallback(() => {
+    hapticLight();
+    navigation.getParent()?.navigate('NewMateChallenge');
+  }, [navigation]);
+
+  const handleRespondMate = useCallback(async (challenge: MateChallengeSummary, response: 'in' | 'declined') => {
+    setRespondingMateIds((previous) => new Set(previous).add(challenge.id));
+    try {
+      await respondToMateChallenge(challenge.id, response);
+      await loadChallenges();
+    } catch (error) {
+      showAlert('Could not answer the challenge', error instanceof Error ? error.message : 'Please try again.');
+    } finally {
+      setRespondingMateIds((previous) => {
+        const next = new Set(previous);
+        next.delete(challenge.id);
+        return next;
+      });
+    }
+  }, [loadChallenges]);
+
+  // Mate challenges first: invitations, yours, then ones you can watch. The
+  // official groups follow.
+  const challengeRows = useMemo<ChallengeListRow[]>(() => {
+    const mateRows: ChallengeListRow[] = [];
+    if (mateChallenges) {
+      const { mine, watching } = groupMateChallenges(mateChallenges, mateNow);
+      mateRows.push({ kind: 'mate-intro', key: 'mate-intro' });
+      mine.forEach((challenge) => mateRows.push({ kind: 'mate', key: `mate-${challenge.id}`, challenge }));
+      if (watching.length > 0) {
+        mateRows.push({ kind: 'header', key: 'mate-watching', title: "Your mates' challenges" });
+        watching.forEach((challenge) => mateRows.push({ kind: 'mate', key: `mate-${challenge.id}`, challenge }));
+      }
+    }
+    return [
+      ...mateRows,
+      ...groupChallenges(challenges).flatMap((group) => [
+        { kind: 'header' as const, key: `group-${group.key}`, title: group.title },
+        ...group.challenges.map((challenge) => ({ kind: 'challenge' as const, key: challenge.id, group: group.key, challenge })),
+      ]),
+    ];
+  }, [challenges, mateChallenges, mateNow]);
 
   const renderChallengeRow = useCallback(({ item }: { item: ChallengeListRow }) => {
     if (item.kind === 'header') {
       return <Text style={styles.groupTitle} accessibilityRole="header">{item.title}</Text>;
+    }
+    if (item.kind === 'mate-intro') {
+      return (
+        <View style={styles.mateIntro}>
+          <Text style={[styles.groupTitle, styles.mateIntroTitle]} accessibilityRole="header">Mate challenges</Text>
+          <Pressable
+            style={({ pressed }) => [styles.challengeMateButton, pressed ? styles.pressed : null]}
+            onPress={openNewMateChallenge}
+            accessibilityRole="button"
+            accessibilityLabel="Challenge a mate"
+          >
+            <Swords color={colors.primary} size={18} />
+            <Text style={styles.challengeMateText}>Challenge a mate</Text>
+          </Pressable>
+        </View>
+      );
+    }
+    if (item.kind === 'mate') {
+      return (
+        <MateChallengeCard
+          challenge={item.challenge}
+          now={mateNow}
+          responding={respondingMateIds.has(item.challenge.id)}
+          onOpen={openMateChallenge}
+          onRespond={handleRespondMate}
+        />
+      );
     }
     return (
       <ChallengeCard
@@ -405,7 +496,7 @@ export const PubLegendsScreen = ({ navigation }: any) => {
         onJoin={handleJoinChallenge}
       />
     );
-  }, [handleJoinChallenge, joiningChallengeIds, openChallenge, standings]);
+  }, [handleJoinChallenge, handleRespondMate, joiningChallengeIds, mateNow, openChallenge, openMateChallenge, openNewMateChallenge, respondingMateIds, standings]);
 
   const renderHeader = useCallback(() => (
     <View style={styles.header}>
@@ -554,12 +645,12 @@ export const PubLegendsScreen = ({ navigation }: any) => {
           data={challengeRows}
           keyExtractor={(item) => item.key}
           renderItem={renderChallengeRow}
-          initialNumToRender={8}
+          initialNumToRender={14}
           maxToRenderPerBatch={8}
           windowSize={5}
           removeClippedSubviews={Platform.OS !== 'web'}
           contentInsetAdjustmentBehavior="automatic"
-          contentContainerStyle={[styles.listContent, { paddingTop: screenTopBarPaddingTop, paddingBottom: tabContentPaddingBottom }, challenges.length === 0 ? styles.emptyContent : null]}
+          contentContainerStyle={[styles.listContent, { paddingTop: screenTopBarPaddingTop, paddingBottom: tabContentPaddingBottom }, challengeRows.length === 0 ? styles.emptyContent : null]}
           refreshControl={<RefreshControl refreshing={challengesLoading} onRefresh={loadChallenges} tintColor={colors.primary} />}
           ListHeaderComponent={renderHeader}
           ListEmptyComponent={
@@ -606,6 +697,34 @@ const styles = StyleSheet.create({
     fontSize: 22,
     lineHeight: 26,
     marginTop: 6,
+  },
+  mateIntro: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+    marginTop: 6,
+  },
+  mateIntroTitle: {
+    marginTop: 0,
+    flexShrink: 1,
+  },
+  challengeMateButton: {
+    minHeight: 44,
+    paddingHorizontal: 14,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    borderColor: colors.primaryBorder,
+    backgroundColor: colors.primarySoft,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  challengeMateText: {
+    ...typography.body,
+    fontFamily: fontFamily.bodySemiBold,
+    fontSize: 15,
+    color: colors.text,
   },
   subtitle: {
     ...typography.caption,

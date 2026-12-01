@@ -64,7 +64,8 @@ const challenges = loadTypeScriptModule('src/lib/challenges.ts');
   const detail = read('src/screens/ChallengeDetailScreen.tsx');
   const api = read('src/lib/challengesApi.ts');
 
-  assert.match(list, /Promise\.all\(\[fetchOfficialChallenges\(\), fetchChallengeStandings\(\)\]\)/, 'standings load with the list');
+  // Standings (and, since mate challenges, the mate list) load in the same Promise.all as the official list.
+  assert.match(list, /Promise\.all\(\[\s*fetchOfficialChallenges\(\),\s*fetchChallengeStandings\(\),?/, 'standings load with the list');
   assert.match(list, /groupChallenges\(challenges\)/);
   assert.match(list, /<ChallengeCard[\s\S]*?standing=\{standings\.get\(item\.challenge\.id\) \|\| null\}/);
   assert.match(list, /onJoin=\{handleJoinChallenge\}/, 'joining still works from the list');
