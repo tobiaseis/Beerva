@@ -1,13 +1,15 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
-import { Check, Minus, Plus, X } from 'lucide-react-native';
+import { Minus, Plus, X } from 'lucide-react-native';
 
-import { CachedImage } from '../components/CachedImage';
 import { EmptyState } from '../components/EmptyState';
+import { MateSearchField } from '../components/compete/MateSearchField';
+import { fetchLiveMateSessions } from '../lib/liveMateSessions';
+import { recentMateIds } from '../lib/mateSearch';
 import { getCurrentUserId } from '../lib/authSession';
 import { showAlert } from '../lib/dialogs';
 import { hapticLight } from '../lib/haptics';
-import { createMateChallenge, fetchMateChallenge, inviteToMateChallenge } from '../lib/mateChallengesApi';
+import { createMateChallenge, fetchMateChallenge, fetchMateChallenges, inviteToMateChallenge } from '../lib/mateChallengesApi';
 import {
   addDays,
   daysBetween,
@@ -53,6 +55,8 @@ export const NewMateChallengeScreen = ({ navigation, route }: any) => {
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [outNowIds, setOutNowIds] = useState<Set<string>>(() => new Set());
+  const [recentIds, setRecentIds] = useState<string[]>([]);
 
   useEffect(() => {
     let cancelled = false;
@@ -77,6 +81,16 @@ export const NewMateChallengeScreen = ({ navigation, route }: any) => {
         // Only keep a preset mate who can actually be challenged.
         setSelected((previous) => new Set([...previous].filter((id) => available.some((mate) => mate.id === id))));
         if (existing) setSeatsLeft(Math.max(0, MATE_CHALLENGE_MAX_PEOPLE - taken.size));
+        // Smart picks: who is out now and who you challenged lately. Extras
+        // only: if either fails, suggestions fall back to by name.
+        Promise.all([
+          fetchLiveMateSessions().catch(() => []),
+          fetchMateChallenges().catch(() => null),
+        ]).then(([live, challenges]) => {
+          if (cancelled) return;
+          setOutNowIds(new Set(live.map((session) => session.userId)));
+          setRecentIds(recentMateIds(challenges || [], userId));
+        });
       } catch (error) {
         if (!cancelled) setErrorMessage(error instanceof Error ? error.message : 'Could not load your mates.');
       } finally {
@@ -88,20 +102,22 @@ export const NewMateChallengeScreen = ({ navigation, route }: any) => {
     };
   }, [inviteToId]);
 
-  const toggleMate = (mateId: string) => {
+  const addMate = (mateId: string) => {
     hapticLight();
     setErrorMessage(null);
-    if (selected.has(mateId)) {
-      const next = new Set(selected);
-      next.delete(mateId);
-      setSelected(next);
-      return;
-    }
+    if (selected.has(mateId)) return;
     if (selected.size >= seatsLeft) {
       showAlert('Challenges hold up to 10 people', 'Leave someone out to add this mate.');
       return;
     }
     setSelected(new Set(selected).add(mateId));
+  };
+
+  const removeMate = (mateId: string) => {
+    hapticLight();
+    const next = new Set(selected);
+    next.delete(mateId);
+    setSelected(next);
   };
 
   const moveStart = (days: number) => {
@@ -207,34 +223,16 @@ export const NewMateChallengeScreen = ({ navigation, route }: any) => {
         <>
           <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
             <Text style={styles.sectionTitle} accessibilityRole="header">Who</Text>
-            <View style={styles.mateList}>
-              {mates.map((mate) => {
-                const checked = selected.has(mate.id);
-                const name = mate.username || 'Beer Lover';
-                return (
-                  <Pressable
-                    key={mate.id}
-                    style={({ pressed }) => [styles.mateRow, checked ? styles.mateRowChecked : null, pressed ? styles.pressed : null]}
-                    onPress={() => toggleMate(mate.id)}
-                    accessibilityRole="checkbox"
-                    aria-checked={checked}
-                    accessibilityLabel={name}
-                  >
-                    <CachedImage
-                      uri={mate.avatarUrl}
-                      fallbackUri={`https://i.pravatar.cc/150?u=${mate.id}`}
-                      style={styles.avatar}
-                      recyclingKey={`challenge-mate-${mate.id}-${mate.avatarUrl || 'fallback'}`}
-                      accessibilityLabel={`${name}'s avatar`}
-                    />
-                    <Text style={styles.mateName} numberOfLines={1}>{name}</Text>
-                    <View style={[styles.checkCircle, checked ? styles.checkCircleOn : null]}>
-                      {checked ? <Check color={colors.onPrimary} size={16} /> : null}
-                    </View>
-                  </Pressable>
-                );
-              })}
-            </View>
+            <MateSearchField
+              mates={mates}
+              selectedIds={[...selected]}
+              onAdd={addMate}
+              onRemove={removeMate}
+              outNowIds={outNowIds}
+              recentIds={recentIds}
+              full={selected.size >= seatsLeft}
+              autoFocus={!presetMateId}
+            />
 
             {!inviteMode ? (
               <>
@@ -383,45 +381,6 @@ const styles = StyleSheet.create({
     fontSize: 22,
     lineHeight: 26,
     marginTop: 10,
-  },
-  mateList: {
-    gap: 8,
-  },
-  mateRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    minHeight: 56,
-    paddingHorizontal: 12,
-    borderRadius: radius.lg,
-    backgroundColor: colors.card,
-    borderWidth: 1,
-    borderColor: 'transparent',
-  },
-  mateRowChecked: {
-    borderColor: colors.primaryBorder,
-  },
-  avatar: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-  },
-  mateName: {
-    ...typography.body,
-    flex: 1,
-  },
-  checkCircle: {
-    width: 26,
-    height: 26,
-    borderRadius: 13,
-    borderWidth: 2,
-    borderColor: colors.border,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  checkCircleOn: {
-    backgroundColor: colors.primary,
-    borderColor: colors.primary,
   },
   chips: {
     flexDirection: 'row',
