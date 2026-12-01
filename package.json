@@ -101,7 +101,8 @@
     "test:mate-search": "node scripts/mateSearch.test.js",
     "qa:navigation": "node scripts/qa/checkNavigation.js",
     "qa:audit": "node scripts/qa/auditScreens.js --strict",
-    "qa:screens": "node scripts/qa/captureScreens.js --extra settings"
+    "qa:screens": "node scripts/qa/captureScreens.js --extra settings",
+    "qa:pwa-updates": "node scripts/qa/checkPwaUpdates.js"
   },
   "dependencies": {
     "@expo-google-fonts/big-shoulders-display": "^0.2.3",
