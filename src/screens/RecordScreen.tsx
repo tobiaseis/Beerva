@@ -89,6 +89,7 @@ import { formatLiveDuration, notifyActiveSessionChanged } from '../lib/activeSes
 import { pickQuickAddDrinks, pickRecentPubs, QuickAddDrink, summarizeNight, toQuickAddDraft } from '../lib/logNight';
 import { useLogHistory } from '../lib/useLogHistory';
 import { LiveNightHeader } from './log/LiveNightHeader';
+import { MateChallengeLiveLine } from '../components/compete/MateChallengeLiveLine';
 import { NightTab } from './log/NightTab';
 import { PubChipRow } from './log/PubChipRow';
 import { QuickAddDrinks } from './log/QuickAddDrinks';
@@ -2403,6 +2404,8 @@ export const RecordScreen = ({ navigation }: any) => {
           </TouchableOpacity>
         ) : null}
       </LiveNightHeader>
+
+      <MateChallengeLiveLine refreshKey={nightTotals.units} />
 
       {activeCrawl && crawlPubAction === 'next' ? (
         <Surface style={styles.formSurface}>
