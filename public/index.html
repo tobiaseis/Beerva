@@ -12,6 +12,110 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <script>
+      // Startup watchdog. If the app's JavaScript fails to load or to start,
+      // the screen would stay blank until the app is closed. Instead: clear the
+      // cached app and reload once; if it still does not start, offer a Reload
+      // button. One automatic reload per session at most, so it cannot loop.
+      (function () {
+        var GUARD_KEY = 'beerva.bootRecovery';
+        var OVERLAY_ID = 'beerva-boot-recovery';
+        // Served from the service worker's cache, the app starts in a few
+        // seconds even on a slow phone. Without one (a first visit) a slow
+        // download is normal, so only load errors count there.
+        var CACHED_START_TIMEOUT_MS = 15000;
+        var POLL_MS = 500;
+        var handled = false;
+        var visibleWaitMs = 0;
+
+        function started() {
+          var root = document.getElementById('root');
+          return Boolean(root && root.firstElementChild);
+        }
+
+        function triedThisSession() {
+          try { return sessionStorage.getItem(GUARD_KEY) === '1'; } catch (error) { return true; }
+        }
+
+        function rememberTry() {
+          try { sessionStorage.setItem(GUARD_KEY, '1'); } catch (error) { /* triedThisSession says true */ }
+        }
+
+        function forgetTry() {
+          try { sessionStorage.removeItem(GUARD_KEY); } catch (error) { /* nothing to forget */ }
+        }
+
+        function clearCachesAndReload() {
+          var cleared = window.caches
+            ? caches.keys().then(function (names) {
+              return Promise.all(names.map(function (name) { return caches.delete(name); }));
+            })
+            : Promise.resolve();
+          cleared.catch(function () {}).then(function () {
+            if (!started()) location.reload();
+          });
+        }
+
+        function showReloadButton() {
+          if (document.getElementById(OVERLAY_ID) || !document.body) return;
+          var overlay = document.createElement('div');
+          overlay.id = OVERLAY_ID;
+          overlay.setAttribute('role', 'alert');
+          overlay.style.cssText = 'position:fixed;inset:0;z-index:2147483647;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;background:#15110E;color:#F5ECE0;font:16px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;text-align:center;';
+          var title = document.createElement('strong');
+          title.textContent = "Beerva didn't start";
+          title.style.cssText = 'font-size:20px;';
+          var hint = document.createElement('span');
+          hint.textContent = 'Check your connection, then try again.';
+          hint.style.cssText = 'color:#B3A595;';
+          var button = document.createElement('button');
+          button.type = 'button';
+          button.textContent = 'Reload';
+          button.style.cssText = 'margin-top:8px;padding:12px 28px;border:0;border-radius:999px;background:#F0A93A;color:#1B130B;font:inherit;font-weight:700;cursor:pointer;';
+          button.addEventListener('click', clearCachesAndReload);
+          overlay.appendChild(title);
+          overlay.appendChild(hint);
+          overlay.appendChild(button);
+          document.body.appendChild(overlay);
+        }
+
+        function recover() {
+          if (handled || started()) return;
+          handled = true;
+          if (triedThisSession()) {
+            showReloadButton();
+            return;
+          }
+          rememberTry();
+          clearCachesAndReload();
+        }
+
+        // A startup script that could not load (e.g. a 404), or that loaded but
+        // could not run (e.g. an HTML page served in its place).
+        window.addEventListener('error', function (event) {
+          if (started()) return;
+          var target = event.target;
+          var failedToLoad = target && target.tagName === 'SCRIPT';
+          var failedToRun = typeof event.filename === 'string'
+            && event.filename.indexOf(location.origin + '/_expo/') === 0;
+          if (failedToLoad || failedToRun) recover();
+        }, true);
+
+        var poll = setInterval(function () {
+          if (started()) {
+            clearInterval(poll);
+            handled = true;
+            forgetTry();
+            var overlay = document.getElementById(OVERLAY_ID);
+            if (overlay) overlay.parentNode.removeChild(overlay);
+            return;
+          }
+          if (document.visibilityState === 'visible') visibleWaitMs += POLL_MS;
+          var fromCache = Boolean(navigator.serviceWorker && navigator.serviceWorker.controller);
+          if (fromCache && visibleWaitMs >= CACHED_START_TIMEOUT_MS) recover();
+        }, POLL_MS);
+      })();
+    </script>
+    <script>
       if ('serviceWorker' in navigator) {
         window.addEventListener('load', function () {
           navigator.serviceWorker.register('/sw.js', {
