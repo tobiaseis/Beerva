@@ -33,6 +33,7 @@ const extractFunction = (name) => {
 };
 const MIGRATIONS = [
   '20261201150000_add_mate_challenges.sql',
+  '20261201151000_add_mate_challenge_standings.sql',
 ];
 
 const db = new PGlite();
@@ -257,5 +258,132 @@ console.log('ok  members can leave, only the creator calls it off, and people wh
 for (let index = 0; index < 10; index += 1) await create('sofie', ['mads']);
 await assert.rejects(create('sofie', ['mads']), /10 challenges going/);
 console.log('ok  at most 10 running or upcoming challenges per creator');
+
+// --- Part 2: live standings.
+const night = async (who, status, drinks) => {
+  const { rows: [session] } = await db.query(
+    `insert into public.sessions (user_id, status, started_at) values ($1, $2, now() - interval '30 minutes') returning id`,
+    [U[who], status]
+  );
+  for (const drink of drinks) {
+    await db.query(
+      'insert into public.session_beers (session_id, volume, quantity, abv, consumed_at, excluded_from_stats) values ($1, $2, $3, $4, $5::timestamptz, $6)',
+      [session.id, drink.volume, drink.quantity || 1, drink.abv, drink.at || new Date().toISOString(), drink.excluded || false]
+    );
+  }
+};
+const PINT = { volume: '50cl', abv: 4.6 }; // 500 ml x 4.6% x 0.789 / 12 = 1.51 units
+const LIVE = await create('me', ['mads', 'sofie']);
+await respond('mads', LIVE, 'in');
+await night('me', 'active', [PINT, PINT]); // 3.0: a live night counts
+await night('mads', 'published', [
+  PINT,
+  { volume: '33cl', abv: 6.5 }, // 1.41, so 2.9 in all
+  { ...PINT, excluded: true }, // flagged as suspicious
+  { ...PINT, at: new Date(Date.now() - 2 * 3600000).toISOString() }, // before the challenge
+]);
+await night('mads', 'cancelled', [PINT]); // a cancelled night drops out
+await night('sofie', 'published', [PINT, PINT, PINT]); // invited, not in: not ranked
+const liveDetail = (await call('me', 'select public.get_mate_challenge($1) as d', [LIVE]))[0].d;
+assert.deepEqual([liveDetail.title, liveDetail.my_status, liveDetail.created_by], ['Tonight', 'in', U.me]);
+assert.deepEqual(
+  liveDetail.members.map((member) => [nameOf(member.user_id), member.status, member.rank, member.units]),
+  [['me', 'in', 1, 3], ['mads', 'in', 2, 2.9], ['sofie', 'invited', null, null]]
+);
+await assert.rejects(call('nina', 'select public.get_mate_challenge($1)', [LIVE]), /This challenge is private/);
+assert.equal((await call('nina', 'select public.get_mate_challenge($1) as d', [VISIBLE]))[0].d.my_status, null, 'a watcher has no status');
+console.log('ok  standings: units from live and posted nights by drink time; cancelled nights, flagged drinks and invitees do not count');
+
+// --- The Compete list.
+const listFor = (who) => call(who, 'select * from public.get_mate_challenges()');
+const myList = await listFor('me');
+const myLive = myList.find((row) => row.id === LIVE);
+assert.deepEqual(
+  [myLive.role, myLive.my_status, myLive.member_count, myLive.my_rank, myLive.my_units, myLive.leader_username, myLive.rival_username, myLive.rival_units, myLive.creator_username],
+  ['member', 'in', 2, 1, 3, 'me', 'mads', 2.9, 'me']
+);
+assert.ok(!myList.some((row) => row.id === CANCELLED), 'called-off challenges are not listed');
+const madsLive = (await listFor('mads')).find((row) => row.id === LIVE);
+assert.deepEqual([madsLive.my_rank, madsLive.rival_username, madsLive.leader_username], [2, 'me', 'me']);
+assert.equal((await listFor('sofie')).find((row) => row.id === LIVE).my_status, 'invited', 'invitations are listed');
+assert.deepEqual((await listFor('nina')).map((row) => [row.id, row.role]), [[VISIBLE, 'watcher']], 'nina only watches the visible one');
+assert.deepEqual(await listFor('stranger'), []);
+console.log('ok  the list: your place, the leader and the person to beat; invitations; challenges you can watch');
+
+// --- Settling.
+const nineHoursAgo = new Date(Date.now() - 9 * 3600000).toISOString();
+const moveIntoPast = (id) => db.query(
+  `update public.mate_challenges set starts_at = now() - interval '10 hours', ends_at = now() - interval '8 hours' where id = $1`,
+  [id]
+);
+const SETTLE = await create('me', ['mads', 'sofie'], 'tonight', { visibility: 'mates', stakes: 'Loser buys the first round' });
+await respond('mads', SETTLE, 'in');
+await respond('sofie', SETTLE, 'in');
+await moveIntoPast(SETTLE);
+await night('me', 'published', [{ ...PINT, at: nineHoursAgo }]); // 1.5
+await night('mads', 'published', [{ ...PINT, at: nineHoursAgo }]); // 1.5: a tie for first
+await night('sofie', 'published', [{ volume: '33cl', abv: 4.6, at: nineHoursAgo }]); // 1.0
+const NOBODY = await create('me', ['sofie']); // sofie never answers
+await moveIntoPast(NOBODY);
+const settle = async () => (await db.query('select public.settle_due_mate_challenges(50) as n')).rows[0].n;
+assert.equal(await settle(), 2);
+const finals = (await db.query(
+  'select user_id, final_rank, final_units from public.mate_challenge_members where challenge_id = $1 order by final_rank, user_id',
+  [SETTLE]
+)).rows.map((row) => [nameOf(row.user_id), row.final_rank, row.final_units]);
+assert.deepEqual(finals, [['me', 1, 1.5], ['mads', 1, 1.5], ['sofie', 3, 1]]);
+const results = Object.fromEntries((await notes('mate_challenge_result', SETTLE)).map((note) => [nameOf(note.user_id), note.metadata]));
+assert.deepEqual([results.me.won, results.me.place, results.me.winner_names], [true, 1, ['mads']]);
+assert.deepEqual([results.mads.won, results.mads.winner_names], [true, ['me']]);
+assert.deepEqual(
+  [results.sofie.won, results.sofie.place, results.sofie.players, results.sofie.winner_names, results.sofie.stakes],
+  [false, 3, 3, ['mads', 'me'], 'Loser buys the first round']
+);
+assert.deepEqual((await notes('mate_challenge_result', NOBODY)).map((note) => [nameOf(note.user_id), note.metadata.outcome]), [['me', 'nobody']]);
+assert.equal(await settle(), 0, 'nothing left to settle');
+assert.equal((await notes('mate_challenge_result', SETTLE)).length, 3, 'settling again sends nothing');
+await night('mads', 'published', [{ ...PINT, at: nineHoursAgo }]); // an edit after settling
+const settledDetail = (await call('me', 'select public.get_mate_challenge($1) as d', [SETTLE]))[0].d;
+assert.deepEqual(
+  settledDetail.members.map((member) => [nameOf(member.user_id), member.rank, member.units]),
+  [['mads', 1, 1.5], ['me', 1, 1.5], ['sofie', 3, 1]],
+  'results are frozen once settled'
+);
+console.log('ok  settling: places frozen, ties share first, everyone told, nobody-took-you-up ends quietly, safe to run twice');
+
+// --- Wins and the Home feed.
+const wins = async (who) => (await call('me', 'select public.get_mate_challenge_wins($1) as n', [U[who]]))[0].n;
+assert.deepEqual([await wins('me'), await wins('mads'), await wins('sofie')], [1, 1, 0], 'a shared win counts; nobody taking you up does not');
+const feedFor = (who, offset = 0) => call(who, 'select * from public.get_mate_challenge_feed($1, 10)', [offset]);
+const ninaFeed = await feedFor('nina');
+assert.deepEqual(ninaFeed.map((row) => [row.id, row.title, row.players, row.stakes]), [[SETTLE, 'Tonight', 3, 'Loser buys the first round']]);
+assert.deepEqual(ninaFeed[0].podium.map((entry) => [entry.username, entry.rank]), [['mads', 1], ['me', 1], ['sofie', 3]]);
+assert.equal((await feedFor('me')).length, 1, 'your own visible result is on your Home too');
+assert.deepEqual(await feedFor('stranger'), []);
+assert.deepEqual(await feedFor('nina', 1), [], 'the offset pages through');
+console.log('ok  wins count settled firsts; visible results reach followers and members, private ones never');
+
+// --- Rematch.
+await assert.rejects(call('nina', 'select public.rematch_mate_challenge($1)', [SETTLE]), /Only people who were in/);
+await assert.rejects(call('me', 'select public.rematch_mate_challenge($1)', [LIVE]), /once the challenge is over/);
+const REMATCH = (await call('mads', 'select public.rematch_mate_challenge($1) as id', [SETTLE]))[0].id;
+const rematchRow = (await db.query('select * from public.mate_challenges where id = $1', [REMATCH])).rows[0];
+assert.deepEqual(
+  [rematchRow.rematch_of, rematchRow.title, rematchRow.visibility, rematchRow.stakes, nameOf(rematchRow.created_by)],
+  [SETTLE, 'Tonight', 'mates', 'Loser buys the first round', 'mads']
+);
+assert.deepEqual(await members(REMATCH), { mads: 'in', me: 'invited', sofie: 'invited' });
+assert.equal((await notes('mate_challenge_invite', REMATCH))[0].metadata.rematch, true);
+console.log('ok  rematch: same people and length, whoever asks makes it, invites say it is a rematch');
+
+// --- Who may call what.
+await db.exec('set role anon');
+await assert.rejects(db.query('select * from public.get_mate_challenges()'), /permission denied/);
+await assert.rejects(db.query('select public.create_mate_challenge(array[]::uuid[], $1)', ['tonight']), /permission denied/);
+await db.exec('reset role');
+await assert.rejects(call('me', 'select public.settle_due_mate_challenges(50)'), /permission denied/);
+await assert.rejects(call('me', 'select * from public.mate_challenge_standings($1)', [LIVE]), /permission denied/);
+await assert.rejects(call('me', 'select * from public.mate_challenge_window($1, null, null, now())', ['tonight']), /permission denied/);
+console.log('ok  signed-out users reach nothing; signed-in users cannot reach the internal functions');
 
 console.log('\nmate challenge checks passed');
