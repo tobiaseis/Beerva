@@ -598,9 +598,8 @@ const waitForMutation = async (mutations, table) => {
       const { context, page, errors, mutations } = await openContext(browser);
       await page.goto(`${base}/users/${MADS}`);
       await page.getByRole('button', { name: 'Challenge mads' }).click({ timeout: 20000 });
-      const madsBox = page.getByRole('checkbox', { name: 'mads' });
-      await madsBox.waitFor({ timeout: 15000 });
-      assert.equal(await madsBox.getAttribute('aria-checked'), 'true', 'the mate whose profile you came from is picked');
+      // The mate whose profile you came from arrives as a chip.
+      await page.getByRole('button', { name: 'Remove mads' }).waitFor({ timeout: 15000 });
       assert.equal(await page.getByRole('radio', { name: 'Tonight' }).getAttribute('aria-checked'), 'true', 'Tonight is picked');
       await page.getByText(/^Ends 06:00 (tomorrow|this morning)$/).waitFor({ timeout: 5000 });
       await page.getByRole('button', { name: 'Send challenge' }).click();
@@ -629,9 +628,11 @@ const waitForMutation = async (mutations, table) => {
       assert.deepEqual(answered && [answered.body.target_challenge_id, answered.body.response], [MATE.INVITE, 'in']);
       ok('Compete shows mate challenges: an invitation with Game on, your place and the gap in drinks, and ones you can watch');
       await page.getByRole('button', { name: 'Challenge a mate' }).click();
-      await page.getByRole('checkbox', { name: 'sofie' }).waitFor({ timeout: 15000 });
-      assert.equal(await page.getByRole('checkbox', { name: 'mads' }).getAttribute('aria-checked'), 'false', 'from Compete nobody is picked yet');
-      ok('Challenge a mate on Compete opens the form with nobody picked');
+      await page.getByLabel('Search your mates').waitFor({ timeout: 15000 });
+      await page.waitForFunction(() => document.activeElement && document.activeElement.getAttribute('aria-label') === 'Search your mates', null, { timeout: 5000 });
+      assert.equal(await page.getByRole('button', { name: /^Remove / }).count(), 0, 'from Compete nobody is picked yet');
+      await page.getByRole('button', { name: /^Add / }).first().waitFor({ timeout: 10000 });
+      ok('Challenge a mate on Compete opens the search focused, with nobody picked and mates already suggested');
       assert.deepEqual(errors, []);
       await context.close();
     }
@@ -703,6 +704,30 @@ const waitForMutation = async (mutations, table) => {
       await page.getByText('Mate challenges won', { exact: true }).waitFor({ timeout: 20000 });
       await page.getByText('Won 2 mate challenges.', { exact: true }).waitFor({ timeout: 10000 });
       ok('wins against mates show in the trophy cabinet on Me');
+      assert.deepEqual(errors, []);
+      await context.close();
+    }
+
+    // 36. The mate search: smart picks, type to find, chips to drop.
+    {
+      const { context, page, errors } = await openContext(browser);
+      await page.goto(`${base}/challenge-a-mate`);
+      const search = page.getByLabel('Search your mates');
+      await search.waitFor({ timeout: 20000 });
+      const firstPick = page.getByRole('button', { name: /^Add / }).first();
+      await firstPick.waitFor({ timeout: 10000 });
+      await page.getByRole('button', { name: 'Add mads, out now' }).waitFor({ timeout: 10000 });
+      assert.equal(await firstPick.getAttribute('aria-label'), 'Add mads, out now', 'mates who are out now come first');
+      await search.fill('so');
+      await page.getByRole('button', { name: 'Add sofie' }).click();
+      await page.getByRole('button', { name: 'Remove sofie' }).waitFor({ timeout: 5000 });
+      assert.equal(await search.inputValue(), '', 'picking clears the search');
+      assert.equal(await page.getByRole('button', { name: 'Add sofie' }).count(), 0, 'a picked mate is not suggested again');
+      await page.getByRole('button', { name: 'Remove sofie' }).click();
+      await page.getByRole('button', { name: 'Remove sofie' }).waitFor({ state: 'detached', timeout: 5000 });
+      await search.fill('zz');
+      await page.getByText('No mate called "zz". You can only challenge mates who follow you back.', { exact: true }).waitFor({ timeout: 5000 });
+      ok('the mate search suggests who is out first, finds mates as you type, and picks and drops them as chips');
       assert.deepEqual(errors, []);
       await context.close();
     }
