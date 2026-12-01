@@ -15,6 +15,9 @@ import { useNotifications } from '../lib/notificationsContext';
 import { buildFridayNudgeCopy, buildWeeklyRecapCopy } from '../../supabase/functions/_shared/engagementCopy';
 import { getNotificationPostTarget, PostTarget } from '../lib/postTargets';
 import { groupNotificationRows, NotificationGroupRow } from '../lib/notificationGroups';
+import { MateChallengeNotificationCard } from '../components/compete/MateChallengeNotificationCard';
+import type { MateChallengeMemberStatus } from '../lib/mateChallenges';
+import { fetchMyMateChallengeStatuses, respondToMateChallenge } from '../lib/mateChallengesApi';
 import { declineSessionBuddy } from '../lib/sessionBuddies';
 import { supabase } from '../lib/supabase';
 import { colors } from '../theme/colors';
@@ -39,7 +42,11 @@ type NotificationType =
   | 'official_post'
   | 'beverage_submission'
   | 'friday_nudge'
-  | 'weekly_recap';
+  | 'weekly_recap'
+  | 'mate_challenge_invite'
+  | 'mate_challenge_response'
+  | 'mate_challenge_cancelled'
+  | 'mate_challenge_result';
 type InviteStatus = 'pending' | 'accepted' | 'declined';
 
 type ProfilePreview = {
@@ -110,6 +117,7 @@ export const NotificationsScreen = ({ navigation }: any) => {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [respondingInviteIds, setRespondingInviteIds] = useState<Set<string>>(() => new Set());
+  const [mateStatuses, setMateStatuses] = useState<Map<string, MateChallengeMemberStatus>>(() => new Map());
   const [decliningBuddyIds, setDecliningBuddyIds] = useState<Set<string>>(() => new Set());
   const { markAllRead } = useNotifications();
 
@@ -241,6 +249,13 @@ export const NotificationsScreen = ({ navigation }: any) => {
 
       setNotifications(rows);
 
+      // Your answer to each challenge invite, so the list knows whether to
+      // offer Game on. Never fails: no answers means no buttons.
+      const mateInviteIds = rows
+        .filter((row) => row.type === 'mate_challenge_invite' && row.reference_id)
+        .map((row) => row.reference_id as string);
+      fetchMyMateChallengeStatuses(user.id, mateInviteIds).then(setMateStatuses);
+
       const unreadIds = rows.filter((notification) => !notification.read).map((notification) => notification.id);
       if (unreadIds.length > 0) {
         markAllRead();
@@ -311,6 +326,15 @@ export const NotificationsScreen = ({ navigation }: any) => {
   const openRecord = useCallback(() => {
     navigation.navigate('MainTabs', { screen: 'Record' });
   }, [navigation]);
+
+  const openMateChallenge = useCallback((challengeId: string) => {
+    navigation.navigate('MateChallenge', { challengeId });
+  }, [navigation]);
+
+  const respondToMateInvite = useCallback(async (challengeId: string, response: 'in' | 'declined') => {
+    await respondToMateChallenge(challengeId, response);
+    setMateStatuses((previous) => new Map(previous).set(challengeId, response));
+  }, []);
 
   const openOfficialChallenge = useCallback((item: NotificationRow) => {
     const challengeSlug = item.metadata?.challenge_slug?.trim();
@@ -422,6 +446,18 @@ export const NotificationsScreen = ({ navigation }: any) => {
             <Megaphone color={colors.primary} size={22} />
           </View>
         </View>
+      );
+    }
+
+    if (item.type.startsWith('mate_challenge_')) {
+      return (
+        <MateChallengeNotificationCard
+          item={item}
+          status={item.reference_id ? mateStatuses.get(item.reference_id) || null : null}
+          timeAgo={getTimeAgo(item.created_at)}
+          onOpen={openMateChallenge}
+          onRespond={respondToMateInvite}
+        />
       );
     }
 
@@ -623,7 +659,7 @@ export const NotificationsScreen = ({ navigation }: any) => {
         </View>
       </View>
     );
-  }, [currentUserId, declineBuddy, decliningBuddyIds, openAdminSubmissions, openChugVerification, openHangoverRating, openOfficialChallenge, openPost, openProfile, openRecap, openRecord, respondToInvite, respondingInviteIds]);
+  }, [currentUserId, declineBuddy, decliningBuddyIds, mateStatuses, openAdminSubmissions, openChugVerification, openHangoverRating, openMateChallenge, openOfficialChallenge, openPost, openProfile, openRecap, openRecord, respondToInvite, respondToMateInvite, respondingInviteIds]);
 
   // Today, This week and Earlier, as header rows between the notifications.
   const listRows = useMemo(() => groupNotificationRows(notifications, new Date()), [notifications]);
