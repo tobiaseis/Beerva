@@ -14,6 +14,7 @@ import { View, ActivityIndicator, Platform, Image, useWindowDimensions } from 'r
 import { Session } from '@supabase/supabase-js';
 
 import { supabase } from '../lib/supabase';
+import { readStoredSession } from '../lib/authSession';
 import { getErrorMessage, withTimeout } from '../lib/timeouts';
 import { FeedScreen } from '../screens/FeedScreen';
 import { RecordScreen } from '../screens/RecordScreen';
@@ -449,8 +450,12 @@ const MainTabs = () => {
 };
 
 export const RootNavigator = () => {
-  const [session, setSession] = useState<Session | null>(null);
-  const [loading, setLoading] = useState(true);
+  // On web the saved session is known at once, so a signed-in user goes
+  // straight to the app while supabase-js refreshes an expired token in the
+  // background, instead of watching a spinner until that refresh answers.
+  const [storedSession] = useState(() => (Platform.OS === 'web' ? readStoredSession() : null));
+  const [session, setSession] = useState<Session | null>(storedSession);
+  const [loading, setLoading] = useState(!storedSession);
   const [profileLoading, setProfileLoading] = useState(false);
   const [profileCheckedUserId, setProfileCheckedUserId] = useState<string | null>(null);
   const [needsProfileSetup, setNeedsProfileSetup] = useState(false);
@@ -613,6 +618,15 @@ export const RootNavigator = () => {
   useEffect(() => {
     let active = true;
 
+    // When a token refresh fails on the network, supabase-js reports no session
+    // but keeps it saved; it only clears storage (and says SIGNED_OUT) when the
+    // session is really over. So "no session" while one is still saved is a
+    // network problem, not a sign-out, and must not show the login screen.
+    const applySession = (next: Session | null) => {
+      if (!next && Platform.OS === 'web' && readStoredSession()) return;
+      setSession(next);
+    };
+
     withTimeout(
       supabase.auth.getSession(),
       AUTH_BOOTSTRAP_TIMEOUT_MS,
@@ -620,7 +634,7 @@ export const RootNavigator = () => {
     )
       .then(({ data: { session } }) => {
         if (!active) return;
-        setSession(session);
+        applySession(session);
       })
       .catch((error) => {
         if (!active) return;
@@ -632,8 +646,12 @@ export const RootNavigator = () => {
         }
       });
 
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
-      setSession(session);
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === 'SIGNED_OUT') {
+        setSession(null);
+      } else {
+        applySession(session);
+      }
       setLoading(false);
     });
 
