@@ -28,7 +28,10 @@ import { ProfileSetupScreen } from '../screens/ProfileSetupScreen';
 import { NotificationsScreen } from '../screens/NotificationsScreen';
 import { PostDetailScreen } from '../screens/PostDetailScreen';
 import { WeeklyRecapScreen } from '../screens/WeeklyRecapScreen';
+import { MateChallengeScreen } from '../screens/MateChallengeScreen';
+import { NewMateChallengeScreen } from '../screens/NewMateChallengeScreen';
 import { getRecapLaunchParamsFromSearch, RecapLaunchParams } from '../lib/recapLaunchParams';
+import { getMateChallengeLaunchParamsFromSearch, MateChallengeLaunchParams } from '../lib/mateChallengeLaunchParams';
 import { EditSessionScreen } from '../screens/EditSessionScreen';
 import { HangoverRatingScreen } from '../screens/HangoverRatingScreen';
 import { ChugVerificationScreen } from '../screens/ChugVerificationScreen';
@@ -92,6 +95,8 @@ type RootStackParamList = {
   AdminTools: { initialSegment?: 'submissions' } | undefined;
   Settings: { showPushReminderHint?: boolean } | undefined;
   WeeklyRecap: { weekStart?: string; notificationId?: string | null } | undefined;
+  MateChallenge: { challengeId: string };
+  NewMateChallenge: { mateId?: string; challengeId?: string } | undefined;
 };
 
 const Tab = createBottomTabNavigator<MainTabParamList>();
@@ -150,6 +155,8 @@ const linking: LinkingOptions<RootStackParamList> = {
       AdminTools: 'admin',
       Settings: 'settings',
       WeeklyRecap: 'recap/:weekStart?',
+      MateChallenge: 'compete/mate/:challengeId',
+      NewMateChallenge: 'challenge-a-mate',
     },
   },
 };
@@ -236,6 +243,19 @@ const clearRecapLaunchParams = () => {
   if (Platform.OS !== 'web' || typeof window === 'undefined') return;
   const url = new URL(window.location.href);
   url.searchParams.delete('recap');
+  url.searchParams.delete('notificationId');
+  window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
+};
+
+const getMateChallengeLaunchParamsFromUrl = (): MateChallengeLaunchParams | null => {
+  if (Platform.OS !== 'web' || typeof window === 'undefined') return null;
+  return getMateChallengeLaunchParamsFromSearch(window.location.search);
+};
+
+const clearMateChallengeLaunchParams = () => {
+  if (Platform.OS !== 'web' || typeof window === 'undefined') return;
+  const url = new URL(window.location.href);
+  url.searchParams.delete('mate_challenge');
   url.searchParams.delete('notificationId');
   window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
 };
@@ -446,6 +466,7 @@ export const RootNavigator = () => {
   const pendingChallengeOpenRef = useRef<ChallengeLaunchParams | null>(getChallengeLaunchParamsFromUrl());
   const pendingChugVerificationOpenRef = useRef<ChugVerificationLaunchParams | null>(getChugVerificationLaunchParamsFromUrl());
   const pendingRecapOpenRef = useRef<RecapLaunchParams | null>(getRecapLaunchParamsFromUrl());
+  const pendingMateChallengeOpenRef = useRef<MateChallengeLaunchParams | null>(getMateChallengeLaunchParamsFromUrl());
   const sessionUserId = session?.user?.id ?? null;
   useNativePushLifecycle(sessionUserId);
   const sessionHasCachedUsername = hasCachedUsername(session);
@@ -505,6 +526,12 @@ export const RootNavigator = () => {
         weekStart: target.weekStart,
         notificationId: target.notificationId,
       });
+      markNotificationRead(target.notificationId);
+      return true;
+    }
+
+    if (target.kind === 'mateChallenge') {
+      navigationRef.navigate('MateChallenge', { challengeId: target.challengeId });
       markNotificationRead(target.notificationId);
       return true;
     }
@@ -720,6 +747,15 @@ export const RootNavigator = () => {
       return;
     }
 
+    const pendingMateChallengeOpen = pendingMateChallengeOpenRef.current;
+    if (pendingMateChallengeOpen) {
+      pendingMateChallengeOpenRef.current = null;
+      navigationRef.navigate('MateChallenge', { challengeId: pendingMateChallengeOpen.challengeId });
+      markNotificationRead(pendingMateChallengeOpen.notificationId);
+      clearMateChallengeLaunchParams();
+      return;
+    }
+
     const pendingChallengeOpen = pendingChallengeOpenRef.current;
     if (pendingChallengeOpen) {
       pendingChallengeOpenRef.current = null;
@@ -790,6 +826,8 @@ export const RootNavigator = () => {
                   <Stack.Screen name="AdminTools" component={AdminToolsScreen} />
                   <Stack.Screen name="Settings" component={SettingsScreen} />
                   <Stack.Screen name="WeeklyRecap" component={WeeklyRecapScreen} />
+                  <Stack.Screen name="MateChallenge" component={MateChallengeScreen} />
+                  <Stack.Screen name="NewMateChallenge" component={NewMateChallengeScreen} options={{ animation: 'slide_from_bottom' }} />
                 </Stack.Navigator>
                 <PushReminderPrompt onShowProfileHint={openPushReminderProfileHint} />
               </>

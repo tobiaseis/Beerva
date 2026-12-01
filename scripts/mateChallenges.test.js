@@ -157,4 +157,31 @@ assert.deepEqual(launch.getMateChallengeLaunchParamsFromSearch(`?mate_challenge=
 assert.equal(launch.getMateChallengeLaunchParamsFromSearch('?mate_challenge=not-an-id'), null);
 assert.equal(launch.getMateChallengeLaunchParamsFromSearch('?recap=2026-11-23'), null);
 
+// 9. Wiring: routes, push links and pushes, notification types, and no
+// screen writing to the tables directly.
+const navigator = read('src/navigation/RootNavigator.tsx');
+assert.match(navigator, /MateChallenge: 'compete\/mate\/:challengeId'/);
+assert.match(navigator, /NewMateChallenge: 'challenge-a-mate'/);
+assert.match(navigator, /pendingMateChallengeOpenRef/);
+assert.match(read('src/lib/nativeNotificationRouting.ts'), /kind: 'mateChallenge'/);
+const sendPush = read('supabase/functions/send-push/index.ts');
+assert.match(sendPush, /import \{ buildMateChallengeCopy, MateChallengeMetadata \} from '\.\.\/_shared\/mateChallengeCopy\.ts';/);
+assert.match(sendPush, /\?mate_challenge=\$\{encodeURIComponent\(record\.reference_id\)\}/);
+const migration = read('supabase/migrations/20261201150000_add_mate_challenges.sql');
+for (const type of ['mate_challenge_invite', 'mate_challenge_response', 'mate_challenge_cancelled', 'mate_challenge_result', 'weekly_recap', 'friday_nudge']) {
+  assert.match(migration, new RegExp(`'${type}'`), `notifications allow ${type}`);
+}
+const walk = (dir) => fs.readdirSync(path.join(root, dir), { withFileTypes: true }).flatMap((entry) => {
+  const relative = `${dir}/${entry.name}`;
+  if (entry.isDirectory()) return entry.name === 'graphify-out' ? [] : walk(relative);
+  return /\.(ts|tsx)$/.test(entry.name) ? [relative] : [];
+});
+for (const file of walk('src')) {
+  assert.doesNotMatch(
+    read(file),
+    /from\('mate_challenge(s|_members)'\)\s*\.(insert|update|upsert|delete)\(/,
+    `${file} changes mate challenges only through the database functions`
+  );
+}
+
 console.log('mate challenge tests passed');

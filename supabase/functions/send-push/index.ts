@@ -9,6 +9,7 @@
 import webpush from 'npm:web-push@3.6.7';
 import { createClient } from 'jsr:@supabase/supabase-js@2';
 import { buildFridayNudgeCopy, buildWeeklyRecapCopy } from '../_shared/engagementCopy.ts';
+import { buildMateChallengeCopy, MateChallengeMetadata } from '../_shared/mateChallengeCopy.ts';
 
 const supabaseUrl = Deno.env.get('SUPABASE_URL')!;
 const supabaseServiceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
@@ -145,7 +146,11 @@ type NotificationRow = {
   actor_id: string | null;
   type: 'cheer' | 'invite' | 'session_started' | 'comment' | 'mention' | 'invite_response' | 'pub_crawl_started' | 'hangover_check' | 'follow' | 'chug_verification' | 'drinking_buddy_added' | 'official_post' | 'beverage_submission'
     | 'friday_nudge'
-    | 'weekly_recap';
+    | 'weekly_recap'
+    | 'mate_challenge_invite'
+    | 'mate_challenge_response'
+    | 'mate_challenge_cancelled'
+    | 'mate_challenge_result';
   reference_id: string | null;
   metadata?: {
     pub_name?: string | null;
@@ -342,6 +347,10 @@ Deno.serve(async (req) => {
     const recapCopy = buildWeeklyRecapCopy(record.metadata);
     title = recapCopy.title;
     bodyText = recapCopy.body;
+  } else if (record.type.startsWith('mate_challenge_')) {
+    const challengeCopy = buildMateChallengeCopy(record.type, actorName, record.metadata as MateChallengeMetadata | undefined);
+    title = challengeCopy.title;
+    bodyText = challengeCopy.body;
   }
 
   const hangoverTargetType = record.metadata?.target_type === 'pub_crawl' ? 'pub_crawl' : 'session';
@@ -362,6 +371,8 @@ Deno.serve(async (req) => {
     url = `/?notifications=1&beverage_submission=1&notificationId=${encodeURIComponent(record.id)}`;
   } else if (record.type === 'friday_nudge') {
     url = `/?tab=record&notificationId=${encodeURIComponent(record.id)}`;
+  } else if (record.type.startsWith('mate_challenge_') && record.reference_id) {
+    url = `/?mate_challenge=${encodeURIComponent(record.reference_id)}&notificationId=${encodeURIComponent(record.id)}`;
   } else if (record.type === 'weekly_recap' && record.metadata?.week_start) {
     url = `/?recap=${encodeURIComponent(record.metadata.week_start)}&notificationId=${encodeURIComponent(record.id)}`;
   } else if ((record.type === 'cheer' || record.type === 'comment' || record.type === 'mention') && record.reference_id) {

@@ -17,7 +17,7 @@ const navigator = sources['src/navigation/RootNavigator.tsx'];
 
 // 1. Every stack screen is registered and reachable from somewhere else.
 const stackScreens = [...navigator.matchAll(/<Stack\.Screen name="(\w+)" component=\{(\w+)\}/g)].map((match) => ({ name: match[1], component: match[2] }));
-const expectedStack = ['MainTabs', 'UserProfile', 'PubLegendDetail', 'ChallengeDetail', 'Notifications', 'PostDetail', 'EditSession', 'HangoverRating', 'ChugVerification', 'FakeBeer', 'AdminTools', 'Settings', 'WeeklyRecap'];
+const expectedStack = ['MainTabs', 'UserProfile', 'PubLegendDetail', 'ChallengeDetail', 'Notifications', 'PostDetail', 'EditSession', 'HangoverRating', 'ChugVerification', 'FakeBeer', 'AdminTools', 'Settings', 'WeeklyRecap', 'MateChallenge', 'NewMateChallenge'];
 assert.deepEqual(stackScreens.map((screen) => screen.name).sort(), [...expectedStack].sort(), 'no stack screen was added or dropped without updating this guard');
 stackScreens.filter((screen) => screen.name !== 'MainTabs').forEach((screen) => {
   const entryPoints = Object.entries(sources)

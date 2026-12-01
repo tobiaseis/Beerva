@@ -1,10 +1,11 @@
 import { Platform } from 'react-native';
 
 import { getChallengeLaunchParamsFromSearch } from './challengeLaunchParams';
+import { getMateChallengeLaunchParamsFromSearch } from './mateChallengeLaunchParams';
 import { getPostLaunchParamsFromSearch } from './postTargets';
 import { getRecapLaunchParamsFromSearch } from './recapLaunchParams';
 
-// Supported push launch markers: notifications=1, post_type, hangover=1, chug_verification=1, challenge=.
+// Supported push launch markers: notifications=1, post_type, hangover=1, chug_verification=1, challenge=, mate_challenge=.
 export type NativeNotificationTarget =
   | { kind: 'notifications'; notificationId?: string | null }
   | { kind: 'record' }
@@ -13,7 +14,8 @@ export type NativeNotificationTarget =
   | { kind: 'chugVerification'; attemptId: string; notificationId?: string | null }
   | { kind: 'adminTools'; initialSegment: 'submissions'; notificationId?: string | null }
   | { kind: 'challenge'; challengeSlug: string; notificationId?: string | null }
-  | { kind: 'recap'; weekStart: string; notificationId?: string | null };
+  | { kind: 'recap'; weekStart: string; notificationId?: string | null }
+  | { kind: 'mateChallenge'; challengeId: string; notificationId?: string | null };
 
 const getSearchFromUrl = (url: string) => {
   try {
@@ -38,6 +40,11 @@ export const getNativeNotificationTargetFromUrl = (url?: string | null): NativeN
   const recap = getRecapLaunchParamsFromSearch(search);
   if (recap) {
     return { kind: 'recap', weekStart: recap.weekStart, notificationId: recap.notificationId };
+  }
+
+  const mateChallenge = getMateChallengeLaunchParamsFromSearch(search);
+  if (mateChallenge) {
+    return { kind: 'mateChallenge', challengeId: mateChallenge.challengeId, notificationId: mateChallenge.notificationId };
   }
 
   const challenge = getChallengeLaunchParamsFromSearch(search);

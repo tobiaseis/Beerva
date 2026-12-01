@@ -94,5 +94,9 @@ export const getNotificationMessage = (item: NotificationMessageInput) => {
       ? ` submitted ${beverageName} for Beerva approval.`
       : ' submitted a beverage for Beerva approval.';
   }
+  if (item.type === 'mate_challenge_invite') return ' challenged you.';
+  if (item.type === 'mate_challenge_response') return ' answered your challenge.';
+  if (item.type === 'mate_challenge_cancelled') return ' called off a challenge.';
+  if (item.type === 'mate_challenge_result') return ' finished a challenge with you.';
   return ' invited you to drink!';
 };
