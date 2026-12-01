@@ -38,7 +38,7 @@ The "Who" section of the Challenge a mate form (`src/screens/NewMateChallengeScr
   - Pressing Enter adds the first suggestion.
   - Tapping a chip's × removes that mate.
 - **No match:** "No mate called "x". You can only challenge mates who follow you back."
-- **Full:** at the 10-person cap, the search bar is disabled and reads "Challenges hold up to 10 people".
+- **Full:** at the 10-person cap, the search bar is disabled and an announced line under it says "Challenges hold up to 10 people."
 - **Opening the form:** from a mate's profile, that mate arrives as a chip. From Compete, the search bar is focused straight away.
 - **Empty:** with no mutual mates at all, the existing "No mutual mates yet" empty state stays.
 
