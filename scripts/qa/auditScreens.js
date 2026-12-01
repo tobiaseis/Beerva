@@ -15,7 +15,7 @@
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 const { PNG } = require('pngjs');
-const { ME, profiles, feedSessions, challenge, rpc, tables, activeSession, activeSessionBeers, LIVE_SESSION_ID } = require('./fixtures');
+const { ME, profiles, feedSessions, challenge, rpc, tables, activeSession, activeSessionBeers, LIVE_SESSION_ID, MATE } = require('./fixtures');
 const { acceptRealtime } = require('./fakeRealtime');
 
 let chromium;
@@ -51,6 +51,9 @@ const screens = [
   // A night in progress, and its review step.
   ['log-live', '/log', { live: true }],
   ['log-review', '/log', { live: true, click: 'End night' }],
+  ['mate-challenge', `/compete/mate/${MATE.LIVE}`],
+  ['mate-challenge-finished', `/compete/mate/${MATE.DONE}`],
+  ['new-mate-challenge', '/challenge-a-mate'],
 ];
 const viewports = [{ width: 390, height: 844 }, { width: 360, height: 780 }];
 const BRASS = [0xf0, 0xa9, 0x3a];

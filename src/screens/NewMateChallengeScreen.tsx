@@ -217,7 +217,7 @@ export const NewMateChallengeScreen = ({ navigation, route }: any) => {
                     style={({ pressed }) => [styles.mateRow, checked ? styles.mateRowChecked : null, pressed ? styles.pressed : null]}
                     onPress={() => toggleMate(mate.id)}
                     accessibilityRole="checkbox"
-                    accessibilityState={{ checked }}
+                    aria-checked={checked}
                     accessibilityLabel={name}
                   >
                     <CachedImage
@@ -248,7 +248,7 @@ export const NewMateChallengeScreen = ({ navigation, route }: any) => {
                         style={[styles.chip, chosen ? styles.chipSelected : null]}
                         onPress={() => { hapticLight(); setLengthKind(option.kind); }}
                         accessibilityRole="radio"
-                        accessibilityState={{ checked: chosen }}
+                        aria-checked={chosen}
                         accessibilityLabel={option.label}
                       >
                         <Text style={[styles.chipText, chosen ? styles.chipTextSelected : null]}>{option.label}</Text>

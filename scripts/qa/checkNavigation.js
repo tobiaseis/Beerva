@@ -8,7 +8,7 @@
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
-const { ME, profiles, feedSessions, challenge, rpc, tables, activeSession, activeSessionBeers, LIVE_SESSION_ID } = require('./fixtures');
+const { ME, MADS, profiles, feedSessions, challenge, rpc, tables, activeSession, activeSessionBeers, LIVE_SESSION_ID, MATE } = require('./fixtures');
 const { acceptRealtime } = require('./fakeRealtime');
 
 let chromium;
@@ -61,6 +61,8 @@ const openContext = async (browser, { activeSessionStartedAt = null, isAdmin = f
     if (url.pathname.startsWith('/rest/v1/rpc/')) {
       const name = url.pathname.slice('/rest/v1/rpc/'.length);
       const body = request.postDataJSON ? request.postDataJSON() : null;
+      // Every mate challenge change is recorded, so flows can check what was sent.
+      if (/_mate_challenge$/.test(name) && !name.startsWith('get_')) mutations.push({ method: 'RPC', table: name, body });
       if (name === 'join_challenge') {
         mutations.push({ method: 'RPC', table: name, body });
         return route.fulfill({ status: 204, headers: CORS, body: '' });
@@ -144,6 +146,13 @@ const visible = async (page, text) => {
   await locator.waitFor({ state: 'visible', timeout: 15000 });
   const box = await locator.boundingBox();
   return Boolean(box && box.height > 0 && box.y < 844);
+};
+
+const waitForMutation = async (mutations, table) => {
+  for (let attempt = 0; attempt < 40 && !mutations.some((m) => m.table === table); attempt += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 150));
+  }
+  return mutations.find((m) => m.table === table);
 };
 
 (async () => {
@@ -440,6 +449,9 @@ const visible = async (page, text) => {
       const { context, page, errors, dialogs } = await openContext(browser, { activeSessionStartedAt: startedAt, crawl: true });
       await page.goto(`${base}/log`);
       await page.getByText('Pub crawl, stop 2', { exact: true }).waitFor({ timeout: 20000 });
+      // With a running mate challenge, its line sits under the live header, so
+      // bring the caption into view before checking it.
+      await page.getByText('Caption for stop 2', { exact: true }).first().scrollIntoViewIfNeeded();
       assert.ok(await visible(page, 'Caption for stop 2'), 'each stop keeps its own caption during the crawl');
       assert.ok(await visible(page, 'Wrong pub? Change it'), 'the current stop can still be changed');
       await page.getByLabel('Move to next bar').click();
@@ -492,6 +504,8 @@ const visible = async (page, text) => {
       }
       assert.ok(order.every((top) => top >= 0) && order[0] < order[1] && order[1] < order[2], `groups in order: ${order}`);
       await page.getByLabel('Up 1 place since Monday').waitFor({ timeout: 10000 });
+      // Mate challenges sit above the official ones, so scroll to your challenge.
+      await page.getByText('6 nights out', { exact: true }).first().scrollIntoViewIfNeeded();
       assert.ok(await visible(page, '6 nights out'), 'your nights out show on your challenge');
       await page.getByLabel('Join Dry January Dodgers').click();
       for (let attempt = 0; attempt < 20 && !mutations.some((m) => m.table === 'join_challenge'); attempt += 1) await page.waitForTimeout(150);
@@ -579,6 +593,120 @@ const visible = async (page, text) => {
       assert.deepEqual(errors, []);
       await context.close();
     }
+    // 31. Challenge a mate from their profile in two taps.
+    {
+      const { context, page, errors, mutations } = await openContext(browser);
+      await page.goto(`${base}/users/${MADS}`);
+      await page.getByRole('button', { name: 'Challenge mads' }).click({ timeout: 20000 });
+      const madsBox = page.getByRole('checkbox', { name: 'mads' });
+      await madsBox.waitFor({ timeout: 15000 });
+      assert.equal(await madsBox.getAttribute('aria-checked'), 'true', 'the mate whose profile you came from is picked');
+      assert.equal(await page.getByRole('radio', { name: 'Tonight' }).getAttribute('aria-checked'), 'true', 'Tonight is picked');
+      await page.getByText(/^Ends 06:00 (tomorrow|this morning)$/).waitFor({ timeout: 5000 });
+      await page.getByRole('button', { name: 'Send challenge' }).click();
+      const created = await waitForMutation(mutations, 'create_mate_challenge');
+      assert.ok(created, 'the challenge is sent');
+      assert.deepEqual(created.body.invitee_ids, [MADS]);
+      assert.equal(created.body.length_kind, 'tonight');
+      assert.equal(created.body.challenge_visibility, 'private', 'private unless you choose otherwise');
+      await page.waitForURL(`**/compete/mate/${MATE.NEW}`, { timeout: 15000 });
+      await page.getByText('Invited', { exact: true }).waitFor({ timeout: 15000 });
+      ok('challenge a mate from their profile in two taps: they and Tonight are picked, it is private, and it opens');
+      assert.deepEqual(errors, []);
+      await context.close();
+    }
+
+    // 32. Mate challenges on Compete.
+    {
+      const { context, page, errors, mutations } = await openContext(browser);
+      await page.goto(`${base}/compete`);
+      await page.getByRole('heading', { name: 'Mate challenges', exact: true }).waitFor({ timeout: 20000 });
+      await page.getByText(/^2nd, about half a pint behind mads, \dh left$/).waitFor({ timeout: 10000 });
+      await page.getByText(/^sofie challenged you/).first().waitFor({ timeout: 10000 });
+      await page.getByRole('heading', { name: "Your mates' challenges", exact: true }).waitFor({ timeout: 10000 });
+      await page.getByRole('button', { name: /^Game on/ }).first().click();
+      const answered = await waitForMutation(mutations, 'respond_to_mate_challenge');
+      assert.deepEqual(answered && [answered.body.target_challenge_id, answered.body.response], [MATE.INVITE, 'in']);
+      ok('Compete shows mate challenges: an invitation with Game on, your place and the gap in drinks, and ones you can watch');
+      await page.getByRole('button', { name: 'Challenge a mate' }).click();
+      await page.getByRole('checkbox', { name: 'sofie' }).waitFor({ timeout: 15000 });
+      assert.equal(await page.getByRole('checkbox', { name: 'mads' }).getAttribute('aria-checked'), 'false', 'from Compete nobody is picked yet');
+      ok('Challenge a mate on Compete opens the form with nobody picked');
+      assert.deepEqual(errors, []);
+      await context.close();
+    }
+
+    // 33. The challenge page: live, watching, finished.
+    {
+      const { context, page, errors, mutations } = await openContext(browser);
+      await page.goto(`${base}/compete/mate/${MATE.LIVE}`);
+      await page.getByText('Invited', { exact: true }).waitFor({ timeout: 20000 });
+      await page.getByText('about half a pint behind mads', { exact: true }).waitFor({ timeout: 10000 });
+      for (const name of ['Invite more', 'Cancel challenge']) {
+        assert.equal(await page.getByRole('button', { name, exact: true }).count(), 1, `${name} is there for the creator`);
+      }
+      ok("a live challenge shows the standings, who is invited, your gap, and the creator's actions");
+
+      await page.goto(`${base}/compete/mate/${MATE.WATCH}`);
+      await page.getByText(/^You're watching/).waitFor({ timeout: 20000 });
+      assert.equal(
+        await page.getByRole('button', { name: /^(Game on|Not tonight|Leave|Invite more|Cancel challenge|Rematch)/ }).count(),
+        0,
+        'watchers get no buttons'
+      );
+      ok('watching a visible challenge shows the standings and no way to join');
+
+      await page.goto(`${base}/compete/mate/${MATE.DONE}`);
+      await page.getByText('Winner', { exact: true }).waitFor({ timeout: 20000 });
+      await page.getByText('Loser buys the first round', { exact: true }).first().waitFor({ timeout: 10000 });
+      await page.getByRole('button', { name: 'Rematch', exact: true }).click();
+      const rematch = await waitForMutation(mutations, 'rematch_mate_challenge');
+      assert.equal(rematch && rematch.body.target_challenge_id, MATE.DONE);
+      await page.waitForURL(`**/compete/mate/${MATE.NEW}`, { timeout: 15000 });
+      ok('a finished challenge prints the receipt with the Winner stamp and the stakes, and Rematch starts a new one');
+      assert.deepEqual(errors, []);
+      await context.close();
+    }
+
+    // 34. During a night out, the Log tab shows your place.
+    {
+      const { context, page, errors } = await openContext(browser, { activeSessionStartedAt: new Date(Date.now() - 84 * 60000).toISOString() });
+      await page.goto(`${base}/log`);
+      const line = page.getByRole('button', { name: /^Tonight: 2nd, about half a pint behind mads/ });
+      await line.waitFor({ timeout: 20000 });
+      await line.click();
+      await page.waitForURL(`**/compete/mate/${MATE.LIVE}`, { timeout: 15000 });
+      ok('during a night out, the Log tab shows your place in a running challenge and opens it');
+      assert.deepEqual(errors, []);
+      await context.close();
+    }
+
+    // 35. Notifications, Home and Me.
+    {
+      const { context, page, errors, mutations } = await openContext(browser);
+      await page.goto(`${base}/notifications`);
+      await page.getByText('sofie challenged you: This weekend. Loser buys breakfast.', { exact: true }).waitFor({ timeout: 20000 });
+      await page.getByRole('button', { name: /^Game on/ }).click();
+      const answered = await waitForMutation(mutations, 'respond_to_mate_challenge');
+      assert.equal(answered && answered.body.response, 'in');
+      await page.getByText("You're in.", { exact: true }).waitFor({ timeout: 10000 });
+      ok('a challenge invite can be answered with Game on right in the notifications');
+
+      await page.goto(`${base}/`);
+      const result = page.getByRole('button', { name: /^sofie won Julefrokost warm-up/ });
+      await result.waitFor({ timeout: 20000 });
+      await result.click();
+      await page.waitForURL(`**/compete/mate/${MATE.FEED}`, { timeout: 15000 });
+      ok('a visible challenge result shows on Home and opens the challenge');
+
+      await page.goto(`${base}/me`);
+      await page.getByText('Mate challenges won', { exact: true }).waitFor({ timeout: 20000 });
+      await page.getByText('Won 2 mate challenges.', { exact: true }).waitFor({ timeout: 10000 });
+      ok('wins against mates show in the trophy cabinet on Me');
+      assert.deepEqual(errors, []);
+      await context.close();
+    }
+
     assert.deepEqual(boundaryErrors, [], 'no flow hit the error screen');
   } finally {
     await browser.close();

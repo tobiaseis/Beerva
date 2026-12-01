@@ -159,7 +159,52 @@ const recap = {
   ],
 };
 
+// Mate challenges: a live one tobi made (mads in, sofie invited), an
+// invitation from sofie, one tobi won, one jonas made that tobi can watch,
+// and a visible result for Home.
+const MATE = {
+  LIVE: '70000000-0000-4000-8000-000000000001',
+  INVITE: '70000000-0000-4000-8000-000000000002',
+  DONE: '70000000-0000-4000-8000-000000000003',
+  WATCH: '70000000-0000-4000-8000-000000000004',
+  FEED: '70000000-0000-4000-8000-000000000005',
+  NEW: '70000000-0000-4000-8000-000000000009',
+};
+const hoursFromNow = (hours) => new Date(Date.now() + hours * 3600000).toISOString();
+const mateSummary = (overrides) => ({
+  id: null, title: null, stakes: null, length_kind: 'tonight', visibility: 'private',
+  starts_at: minutesAgo(90), ends_at: hoursFromNow(3), settled_at: null, created_by: ME, creator_username: 'tobi',
+  my_status: 'in', role: 'member', member_count: 2, my_rank: null, my_units: null,
+  leader_user_id: null, leader_username: null, leader_units: null, rival_username: null, rival_units: null,
+  ...overrides,
+});
+const mateChallenges = [
+  mateSummary({ id: MATE.INVITE, title: 'This weekend', length_kind: 'weekend', stakes: 'Loser buys breakfast', created_by: SOFIE, creator_username: 'sofie', my_status: 'invited', member_count: 1, leader_user_id: SOFIE, leader_username: 'sofie', leader_units: 0 }),
+  mateSummary({ id: MATE.LIVE, title: 'Tonight', stakes: 'Loser buys the next round', my_rank: 2, my_units: 3.4, leader_user_id: MADS, leader_username: 'mads', leader_units: 4.2, rival_username: 'mads', rival_units: 4.2 }),
+  mateSummary({ id: MATE.DONE, title: 'This week', length_kind: 'week', stakes: 'Loser buys the first round', starts_at: minutesAgo(7 * 1440), ends_at: minutesAgo(600), settled_at: minutesAgo(590), my_rank: 1, my_units: 12.6, leader_user_id: ME, leader_username: 'tobi', leader_units: 12.6, rival_username: 'mads', rival_units: 9.1 }),
+  mateSummary({ id: MATE.WATCH, title: 'Roskilde warm-up', length_kind: 'custom', visibility: 'mates', created_by: JONAS, creator_username: 'jonas_with_a_long_name', my_status: null, role: 'watcher', ends_at: hoursFromNow(30), leader_user_id: JONAS, leader_username: 'jonas_with_a_long_name', leader_units: 5.1 }),
+];
+const mateMember = (userId, status, rank, units) => ({ user_id: userId, username: profiles[userId].username, avatar_url: null, status, rank, units });
+const mateDetail = (summary, members) => ({
+  id: summary.id, title: summary.title, stakes: summary.stakes, length_kind: summary.length_kind, visibility: summary.visibility,
+  starts_at: summary.starts_at, ends_at: summary.ends_at, cancelled_at: null, settled_at: summary.settled_at,
+  created_by: summary.created_by, my_status: summary.my_status, members,
+});
+const mateFeed = [{
+  id: MATE.FEED, title: 'Julefrokost warm-up', stakes: 'Loser buys the first round', length_kind: 'custom', ends_at: minutesAgo(200), players: 3,
+  podium: [mateMember(SOFIE, 'in', 1, 8.4), mateMember(MADS, 'in', 2, 7.9), mateMember(JONAS, 'in', 3, 6.2)],
+}];
+const mateDetails = {
+  [MATE.LIVE]: mateDetail(mateChallenges[1], [mateMember(MADS, 'in', 1, 4.2), mateMember(ME, 'in', 2, 3.4), mateMember(SOFIE, 'invited', null, null)]),
+  [MATE.INVITE]: mateDetail(mateChallenges[0], [mateMember(SOFIE, 'in', 1, 0), mateMember(ME, 'invited', null, null)]),
+  [MATE.DONE]: mateDetail(mateChallenges[2], [mateMember(ME, 'in', 1, 12.6), mateMember(MADS, 'in', 2, 9.1)]),
+  [MATE.WATCH]: mateDetail(mateChallenges[3], [mateMember(JONAS, 'in', 1, 5.1), mateMember(KARL, 'in', 2, 3)]),
+  [MATE.FEED]: mateDetail(mateSummary({ id: MATE.FEED, title: 'Julefrokost warm-up', length_kind: 'custom', visibility: 'mates', stakes: 'Loser buys the first round', starts_at: minutesAgo(3000), ends_at: minutesAgo(200), settled_at: minutesAgo(190), created_by: SOFIE, my_status: null, role: 'watcher' }), mateFeed[0].podium),
+  [MATE.NEW]: mateDetail(mateSummary({ id: MATE.NEW, title: 'Tonight', starts_at: new Date().toISOString(), ends_at: hoursFromNow(8) }), [mateMember(ME, 'in', 1, 0), mateMember(MADS, 'invited', null, null)]),
+};
+
 const notifications = [
+  { id: 'n0', user_id: ME, actor_id: SOFIE, type: 'mate_challenge_invite', reference_id: MATE.INVITE, read: false, created_at: minutesAgo(10), metadata: { challenge_id: MATE.INVITE, challenge_title: 'This weekend', stakes: 'Loser buys breakfast', rematch: false } },
   { id: 'n1', user_id: ME, actor_id: SOFIE, type: 'cheer', reference_id: feedSessions[1].id, read: false, created_at: minutesAgo(25), metadata: { target_type: 'session' } },
   { id: 'n2', user_id: ME, actor_id: ME, type: 'weekly_recap', reference_id: null, read: false, created_at: minutesAgo(60), metadata: { week_start: '2026-11-23', nights_out: 3, seen_by: 12, mates_out: 3 } },
   { id: 'n3', user_id: ME, actor_id: MADS, type: 'follow', reference_id: null, read: true, created_at: minutesAgo(3000), metadata: {} },
@@ -190,6 +235,16 @@ const rpc = {
   get_weekly_recap: () => recap,
   get_live_mate_sessions: () => liveMates,
   get_profile_stats: () => [{ total_pints: 42.5, unique_pubs: 11, avg_abv: 5.1, max_session_pints: 6.2, current_streak: 0 }],
+  get_mate_challenges: () => mateChallenges,
+  get_mate_challenge: (body) => mateDetails[body?.target_challenge_id] || null,
+  get_mate_challenge_feed: (body) => (Number(body?.page_offset || 0) === 0 ? mateFeed : []),
+  get_mate_challenge_wins: () => 2,
+  create_mate_challenge: () => MATE.NEW,
+  rematch_mate_challenge: () => MATE.NEW,
+  respond_to_mate_challenge: (body) => body?.response || 'in',
+  invite_to_mate_challenge: () => null,
+  leave_mate_challenge: () => null,
+  cancel_mate_challenge: () => null,
 };
 
 const tables = {
@@ -200,10 +255,20 @@ const tables = {
     if (ids) return ids[1].split(',').map((value) => profiles[value.replace(/"/g, '')]).filter(Boolean);
     return Object.values(profiles);
   },
-  follows: (params) => (params.get('following_id') === `eq.${ME}`
-    // mads and sofie follow back, so they count as mates.
-    ? [MADS, SOFIE, KARL].map((id) => ({ follower_id: id, following_id: ME }))
-    : [MADS, SOFIE, JONAS].map((id) => ({ follower_id: ME, following_id: id }))),
+  // tobi follows mads, sofie and jonas; mads, sofie and karl follow tobi, so
+  // mads and sofie are mutual mates. Both eq filters are honoured, so "does X
+  // follow Y" lookups (one row or none) work like PostgREST.
+  follows: (params) => {
+    const rows = [
+      ...[MADS, SOFIE, KARL].map((id) => ({ follower_id: id, following_id: ME })),
+      ...[MADS, SOFIE, JONAS].map((id) => ({ follower_id: ME, following_id: id })),
+    ];
+    const eq = (key) => (params.get(key) || '').replace(/^eq\./, '');
+    const follower = eq('follower_id');
+    const following = eq('following_id');
+    if (!follower && !following) return rows.filter((row) => row.follower_id === ME);
+    return rows.filter((row) => (!follower || row.follower_id === follower) && (!following || row.following_id === following));
+  },
   sessions: (params) => {
     if ((params.get('pub_crawl_id') || '').startsWith('in.')) return crawlStops;
     const id = (params.get('id') || '').replace(/^eq\./, '');
@@ -214,6 +279,7 @@ const tables = {
     return userId ? feedSessions.filter((row) => row.user_id === userId) : [];
   },
   notifications: () => notifications,
+  mate_challenge_members: () => [{ challenge_id: MATE.INVITE, user_id: ME, status: 'invited' }],
   pub_crawls: (params) => (params.get('status') === 'eq.published' && Number((params.get('offset') || '0')) === 0 ? [crawl] : []),
   session_beers: (params) => {
     const ids = params.get('session_id') || '';
@@ -225,4 +291,4 @@ const tables = {
   pubs: (params) => ((params.get('id') || '').includes('pub-bodega') ? [{ id: 'pub-bodega', name: 'Bodega', city: 'Aalborg', address: null, latitude: 57.05, longitude: 9.92, place_category: 'pub', use_count: 3 }] : []),
 };
 
-module.exports = { ME, profiles, feedSessions, challenge, rpc, tables, activeSession, activeSessionBeers, LIVE_SESSION_ID };
+module.exports = { ME, MADS, profiles, feedSessions, challenge, rpc, tables, activeSession, activeSessionBeers, LIVE_SESSION_ID, MATE };
