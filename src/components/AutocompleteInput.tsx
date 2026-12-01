@@ -14,6 +14,7 @@ import {
 import { colors } from '../theme/colors';
 import { typography } from '../theme/typography';
 import { radius, shadows } from '../theme/layout';
+import { normalizeSearchText } from '../lib/searchText';
 
 interface Props {
   value: string;
@@ -29,16 +30,6 @@ interface Props {
   inputStyle?: StyleProp<TextStyle>;
   placeholderTextColor?: string;
 }
-
-const normalizeSearchText = (text: string) => (
-  text
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[øö]/g, 'o')
-    .replace(/[æä]/g, 'ae')
-    .replace(/å/g, 'a')
-);
 
 export const AutocompleteInput = ({
   value,
