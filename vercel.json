@@ -44,5 +44,10 @@
       "source": "/(.*)",
       "destination": "/"
     }
-  ]
+  ],
+  "git": {
+    "deploymentEnabled": {
+      "ccr-*": false
+    }
+  }
 }
