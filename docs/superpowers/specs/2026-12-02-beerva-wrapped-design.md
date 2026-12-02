@@ -143,7 +143,7 @@ The approved mockup, with 9 cards and example numbers: https://claude.ai/artifac
 ## Images
 
 - **People's own photos** on the biggest night, top pubs and most-cheered post cards, shown as prints. A card with no photo uses its colour-and-type version.
-- **Eight Gemini images**, made once by the owner from the prompts in the appendix: the intro and the seven personalities. They are stored in `assets/wrapped/` as 1600 × 1200 JPEGs of about 200 KB or less, and shown in the print frame.
+- **Eight Gemini images**, made once by the owner from the prompts in the appendix: the intro and the seven personalities. They are stored in `assets/wrapped/` as 1200 × 900 JPEGs of 200 KB or less (`intro`, `loyalist`, `explorer`, `pub-crawler`, `night-owl`, `weekend-warrior`, `party-starter`, `regular`), and shown in the print frame.
 - The share image contains no user photos, only the bundled personality image and text.
 
 ## How It Works
