@@ -4,6 +4,15 @@ const Module = require('node:module');
 const path = require('node:path');
 const ts = require('typescript');
 
+// avatarCrop.ts imports photoCrop.ts; let Node load TypeScript imports too.
+require.extensions['.ts'] = (tsModule, tsFilename) => {
+  const { outputText } = ts.transpileModule(fs.readFileSync(tsFilename, 'utf8'), {
+    compilerOptions: { esModuleInterop: true, module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+    fileName: tsFilename,
+  });
+  tsModule._compile(outputText, tsFilename);
+};
+
 const loadTypeScriptModule = (relativePath) => {
   const filename = path.resolve(__dirname, '..', relativePath);
   const source = fs.readFileSync(filename, 'utf8');
