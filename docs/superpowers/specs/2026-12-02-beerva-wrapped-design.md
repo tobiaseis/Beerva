@@ -67,16 +67,17 @@ Cards appear in this order. A card with nothing to show is left out, and the res
 
 - **Pints and units:** `beerva_challenge_progress_value('true_pints' | 'alcohol_units', volume, quantity, abv)`, the same as challenges and the weekly recap.
 - **Drinks:** the sum of `quantity`.
-- **Top beers:** drinks with `beverage_category = 'beer'`, grouped by `lower(btrim(beer_name))`. The most used spelling is shown. Ties go to more pints, then to the name.
-- **Strongest beer:** the highest ABV among beer-category drinks, using the same rule as `get_profile_stats`: not an RTD, Jägerbomb, sambuca or VRB. Ties go to the earliest.
-- **Jägerbombs and sambucas:** the name matching that `get_profile_stats` uses. It moves into a shared SQL helper so both functions use the same rules.
-- **Split:** drink counts per `beverage_category`. A missing category counts as beer, as it does elsewhere.
+- **Drink kind:** every drink gets one kind from `beerva_drink_kind(beer_name, beverage_category)`: beer, wine, drink, RTD, Jägerbomb or sambuca. It uses the same name lists as `get_profile_stats`, so a Mojito logged without a category is a drink, not a beer.
+- **Top beers:** drinks whose kind is beer, grouped by `lower(btrim(beer_name))` with repeated spaces collapsed. The most used spelling is shown. Ties go to more pints, then to the name.
+- **Strongest beer:** the highest ABV among drinks whose kind is beer, which is the same rule `get_profile_stats` uses for its strongest ABV. Ties go to the earliest.
+- **Jägerbombs and sambucas:** drinks whose kind is Jägerbomb or sambuca.
+- **Split:** drink counts by kind. Beer is beer, wine is wine, and drinks are everything else (cocktails, RTDs, Jägerbombs, sambucas and anything logged as a drink). A missing category counts as beer unless the name is a known wine, cocktail, RTD or shot.
 - **Peak month:** pints per calendar month of the drinking day. Ties go to the month with more nights, then the earlier month.
 - **First-beer time:** for each night, the start of its first session. Times are measured from 06:00, so 01:00 counts as late, not early. The card shows the median, rounded to 5 minutes, and the 25th–75th percentile rounded to the hour.
 - **Biggest night:** the drinking day with the most units. Ties go to the more recent night. The photo is the night's first post photo (`sessions.image_url`), or else its first kept session photo (`session_photos.expires_at is null`). With no photo, the card uses its colour-and-type version.
 - **Longest streak:** consecutive drinking weeks (`beerva_drinking_week`) with at least one night, inside the window.
 - **Top pubs:** distinct nights per pub (`pub_id`, falling back to `pub_name`). Ties go to more pints. The photo is the most recent post photo at the #1 pub.
-- **Pub crowns:** pubs where `get_pub_legends()` names the user as champion when the Wrapped is built. The crown is all-time, as on the Pub Legends screen.
+- **Pub crowns:** pubs where `get_pub_legends(25)` names the user as champion when the Wrapped is built. The crown is all-time, as on the Pub Legends screen.
 - **Hangovers:** one score per night: the highest `hangover_score` among that night's sessions and pub crawls. The average is rounded to one decimal, and its word comes from the hangover screen's labels for the rounded average (1 Fresh … 10 Legend). The worst morning is the highest score; ties go to the most recent. Its date is the morning after the night.
 - **Most-cheered post:** sessions and pub crawls in the window, by number of cheers. Ties go to more comments, then the most recent.
 - **Rank:** among everyone with at least one counted night in the window, the share with fewer pints than the user, rounded down to a whole percent. Shown at 50% or more.
@@ -113,9 +114,11 @@ The approved mockup, with 9 cards and example numbers: https://claude.ai/artifac
 | foam | `#F4EADB` | light ground, text on dark grounds, photo prints |
 | lager | `#F2A93B` | gold ground, highlights (same family as the app's brass) |
 | hop | `#9DCB55` | green ground |
-| kriek | `#C63D2E` | red ground |
+| kriek | `#B8362A` | red ground (darkened from `#C63D2E` so foam body text passes 4.5:1) |
 | jäger | `#183F31` | deep green ground |
 | rosé | `#F3A6B8` | pink ground, wine |
+
+Each card has one ground. Two cards that can end up side by side, once optional cards drop out, never share a ground; a test checks every such pair. That rule moved the biggest night card to stout and the streak card to jäger.
 
 **Type:** Big Shoulders Display 800 and 900 for numbers and headlines (900 is new: add `BigShouldersDisplay_900Black`), Inter for text, and Righteous for the Beerva wordmark. Big numbers use tabular figures.
 
@@ -128,7 +131,7 @@ The approved mockup, with 9 cards and example numbers: https://claude.ai/artifac
 - Elements arrive by rising, popping in or sliding in with a slight overshoot (`cubic-bezier(0.34, 1.56, 0.64, 1)`, 600–800 ms, staggered 80 ms).
 - One count-up per card at most (1.1 s, ease-out). Bars grow and clock hands spin.
 - Only transform and opacity animate, using React Native `Animated` with the native driver. No new animation library.
-- With reduced motion turned on, nothing animates and every number shows its final value.
+- With reduced motion turned on, nothing animates, every number shows its final value, and cards wait for a tap instead of moving on by themselves.
 
 **Rules kept from Hallmark and taste-skill:**
 - Only true numbers.
@@ -150,9 +153,9 @@ The approved mockup, with 9 cards and example numbers: https://claude.ai/artifac
 
 ### Database
 
-- **`get_wrapped(target_year int)`**: security definer RPC for `auth.uid()`. It returns one JSON object with `year`, `cutoff`, `is_final`, `eligible`, `nights_out`, and one key per card. Each card's key holds that card's numbers, or `null` when the card is left out. Outside the open window it returns `null`, except for admins. It rejects any year but 2026.
+- **`get_wrapped(target_year int)`**: security definer RPC for `auth.uid()`. It returns one JSON object with `year`, `cutoff`, `is_final`, `eligible`, `nights_out`, and one key per card. Each card's key holds that card's numbers, or `null` when the card is left out. Outside the open window it returns `null`, except for admins. It rejects any year but 2026. The work happens in `build_wrapped(viewer, year, as_of)`, which clients cannot call, so tests and the personality check can build any person's Wrapped at any date.
 - **`wrapped_global_stats`**: a cache table keyed by `(year, cutoff)`. It holds the All of Beerva numbers and the sorted list of everyone's pints that the rank needs. The first `get_wrapped` call after a new cutoff fills it (`on conflict do nothing`), and every later call that week reads it. It is not readable by clients.
-- **Shared helper:** the Jägerbomb, sambuca, RTD and VRB name matching moves out of `get_profile_stats` into one SQL function that both use.
+- **Shared helper:** `beerva_drink_kind` holds the Jägerbomb, sambuca, RTD, wine and mixed-drink name lists. `get_profile_stats` keeps its own copy for now, because rewriting that large function this close to launch is a risk. A test fails if the two sets of lists drift apart.
 - **Launch push:** `queue_wrapped_launch()` runs from `pg_cron` every 15 minutes, but only acts on Monday 14 December 2026 between 18:00 and 19:30 Copenhagen time. It sends one `wrapped` notification to each eligible person with `engagement_pushes_enabled`, deduplicated through `engagement_push_log`. The copy is "Beerva Wrapped 2026 is here. See your year in pints." `send-push` links it to `/?wrapped=2026`.
 
 ### App
@@ -169,10 +172,11 @@ The approved mockup, with 9 cards and example numbers: https://claude.ai/artifac
   - a `wrapped` home card that can be dismissed, ranked above recap, streak and challenge
   - a "Your 2026 Wrapped" row on your own profile
   - the `/?wrapped=2026` link on web and Android
+  - for admins only, at any time: a "Preview Beerva Wrapped" button in Admin Tools, so it can be checked before launch
 - **Share image:**
-  - The share card is rendered off-screen at 1080 × 1920 without the player's controls, then captured with `react-native-view-shot` (4.x, which uses html2canvas on web).
+  - The share card is drawn behind the player at 1080 × 1920 without the player's controls, then captured: with `react-native-view-shot` 4.x on Android, and with `html2canvas` 1.4.1 directly on the web. (view-shot's own web path calls `findNodeHandle`, which react-native-web 0.21 does not support.)
   - Android shares it with `expo-sharing`. Web uses `navigator.share` with the file where supported, and otherwise downloads the PNG.
-  - Both libraries are native modules, so Android needs a new APK build before launch.
+  - view-shot and expo-sharing are native modules, so Android needs a new APK build before launch.
 
 ### Errors and empty states
 
@@ -189,7 +193,7 @@ The approved mockup, with 9 cards and example numbers: https://claude.ai/artifac
 
 ## Testing
 
-- **Node assertion tests** (`scripts/wrapped.test.js`, `test:wrapped`):
+- **Node assertion tests** (`scripts/wrapped.test.js`, `scripts/wrappedPlayer.test.js` and `scripts/wrappedLaunch.test.js`):
   - the mapper
   - which cards show
   - the cutoff, including the year end and a daylight-saving change
