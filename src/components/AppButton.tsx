@@ -37,6 +37,9 @@ export const AppButton = ({
       onPress={onPress}
       disabled={isDisabled}
       activeOpacity={0.76}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled: isDisabled, busy: loading }}
     >
       {loading ? (
         <ActivityIndicator color={variant === 'primary' ? colors.background : colors.primary} />
