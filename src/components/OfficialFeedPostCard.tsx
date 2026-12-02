@@ -4,12 +4,7 @@ import { CheckCircle2, Trophy } from 'lucide-react-native';
 
 import { CachedImage } from './CachedImage';
 import { ChallengeSummary } from '../lib/challenges';
-import {
-  formatOfficialWinnerStat,
-  getOfficialWinnerProgressLabel,
-  isOfficialWinnerPost,
-  OfficialFeedPost,
-} from '../lib/officialFeedPosts';
+import { formatOfficialWinnerStat, getOfficialWinnerProgressLabel, isOfficialWinnerPost, OFFICIAL_POST_PHOTO_ASPECT, OfficialFeedPost } from '../lib/officialFeedPosts';
 import { colors } from '../theme/colors';
 import { feedCardColors } from '../theme/feedCard';
 import { radius, shadows, spacing } from '../theme/layout';
@@ -192,7 +187,7 @@ const styles = StyleSheet.create({
   },
   announcementImage: {
     width: '100%',
-    height: 210,
+    aspectRatio: OFFICIAL_POST_PHOTO_ASPECT,
     borderRadius: radius.md,
     backgroundColor: colors.cardMuted,
   },

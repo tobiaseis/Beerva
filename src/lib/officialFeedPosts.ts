@@ -1,5 +1,10 @@
 import { ChallengeMetricType, getChallengeMetricTitle, toChallengeMetricType } from './challenges';
 
+// Official post photos are 4:5 portrait: cropped to it in Admin tools and
+// shown in a 4:5 frame in the feed, so every phone shows the same picture.
+export const OFFICIAL_POST_PHOTO_ASPECT = 4 / 5;
+export const OFFICIAL_POST_PHOTO_WIDTH = 1080;
+
 export type OfficialFeedPostRow = {
   id?: string | null;
   challenge_id?: string | null;
