@@ -11,6 +11,7 @@ const rootNavigatorSource = fs.readFileSync(path.join(root, 'src/navigation/Root
 const serviceWorkerSource = fs.readFileSync(path.join(root, 'public/sw.js'), 'utf8');
 const manifest = JSON.parse(fs.readFileSync(path.join(root, 'public/manifest.webmanifest'), 'utf8'));
 const manifestJson = JSON.parse(fs.readFileSync(path.join(root, 'public/manifest.json'), 'utf8'));
+const packageJson = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
 const APP_BACKGROUND_RGB = { red: 0x15, green: 0x11, blue: 0x0e };
 const MAX_BACKGROUND_CHANNEL_DELTA = 3;
 
@@ -110,9 +111,9 @@ const registerServiceWorkerBody = getExportedAsyncFunctionBody(pushSource, 'regi
 const enablePushNotificationsBody = getExportedAsyncFunctionBody(pushSource, 'enablePushNotifications');
 const isCurrentlySubscribedBody = getExportedAsyncFunctionBody(pushSource, 'isCurrentlySubscribed');
 const syncPushSubscriptionBody = getExportedAsyncFunctionBody(pushSource, 'syncPushSubscription');
-const navigationCacheBlock = serviceWorkerSource.slice(
-  serviceWorkerSource.indexOf("if (event.request.mode === 'navigate')"),
-  serviceWorkerSource.indexOf('  // Cache-first for static assets')
+const openAppBlock = serviceWorkerSource.slice(
+  serviceWorkerSource.indexOf('const openApp = async'),
+  serviceWorkerSource.indexOf("self.addEventListener('fetch'")
 );
 const staticAssetCacheBlock = serviceWorkerSource.slice(
   serviceWorkerSource.indexOf('  // Cache-first for static assets'),
@@ -189,14 +190,33 @@ assert.doesNotMatch(
 
 assert.match(
   serviceWorkerSource,
-  /const CACHE_NAME = 'beerva-cache-v14'/,
-  'service worker cache should be bumped when startup caching behavior changes'
+  /const CACHE_NAME = 'beerva-shell-dev';\nconst VERSION_ASSETS = \[\];/,
+  'the build fills in the cache name and the files of each version (scripts/versionServiceWorker.js)'
+);
+
+assert.match(
+  packageJson.scripts['build:web'],
+  /expo export --platform web && node scripts\/versionServiceWorker\.js/,
+  'every web build versions the service worker'
 );
 
 assert.match(
   indexHtmlSource,
   /navigator\.serviceWorker\.register\('\/sw\.js'/,
   'index.html should register the service worker before React boots so PWA scanners can detect it'
+);
+
+const firstScript = indexHtmlSource.indexOf('<script');
+assert.match(
+  indexHtmlSource.slice(firstScript, firstScript + 200),
+  /Startup watchdog/,
+  'the startup watchdog should be the first script in index.html, so it sees the app scripts fail'
+);
+
+assert.match(
+  indexHtmlSource,
+  /if \(triedThisSession\(\)\) \{\s*showReloadButton\(\);/,
+  'the startup watchdog should reload automatically only once per session, then offer a button, so it cannot loop'
 );
 
 assert.doesNotMatch(
@@ -354,15 +374,15 @@ assert.match(
 );
 
 assert.match(
-  navigationCacheBlock,
-  /return cachedResponse \|\| networkFetch/,
-  'navigation requests should show the cached app shell first for fast PWA startup'
+  openAppBlock,
+  /cache\.match\(SHELL_URL\)/,
+  'opening the app should show the cached version first for fast PWA startup'
 );
 
-assert.match(
-  navigationCacheBlock,
-  /cache\.put\('\/', responseClone\)/,
-  'cached-first startup should still refresh the app shell in the background'
+assert.doesNotMatch(
+  openAppBlock,
+  /cache\.put/,
+  'opening the app must not replace the cached page; a newer page whose scripts are not cached starts as a blank screen'
 );
 
 assert.match(
@@ -405,6 +425,20 @@ assert.match(
   serviceWorkerSource,
   /self\.clients\.matchAll\(\{\s*type:\s*'window',\s*includeUncontrolled:\s*true\s*\}\)/,
   'service worker should notify all open Beerva windows when push subscriptions change'
+);
+
+const updateBannerSource = fs.readFileSync(path.join(root, 'src/components/UpdateAvailableBanner.tsx'), 'utf8');
+
+assert.match(
+  pushSource,
+  /if \(registration\.waiting && navigator\.serviceWorker\.controller\) \{\s*offerUpdate\(registration\.waiting\);/,
+  'an update downloaded during an earlier launch should be offered at startup'
+);
+
+assert.match(
+  updateBannerSource,
+  /if \(isAppUpdateWaiting\(\)\) handleUpdateAvailable\(\);/,
+  'the update banner should show an update found before it mounted'
 );
 
 const recordShortcut = manifest.shortcuts.find((shortcut) => shortcut.short_name === 'Log');

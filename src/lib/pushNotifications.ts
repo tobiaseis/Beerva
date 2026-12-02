@@ -152,18 +152,33 @@ const attachServiceWorkerUpdateFlow = (registration: ServiceWorkerRegistration) 
     window.location.reload();
   });
 
+  // A new version downloads in the background and waits; it never takes over
+  // a running app by itself. The update banner offers it, and the reload above
+  // follows once the user has accepted.
+  const offerUpdate = (worker: ServiceWorker) => {
+    waitingServiceWorker = worker;
+    window.dispatchEvent(new Event('appUpdateAvailable'));
+  };
+
+  // Downloaded during an earlier launch: offer it straight away.
+  if (registration.waiting && navigator.serviceWorker.controller) {
+    offerUpdate(registration.waiting);
+  }
+
   registration.addEventListener('updatefound', () => {
     const newWorker = registration.installing;
     if (!newWorker) return;
 
     newWorker.addEventListener('statechange', () => {
       if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
-        waitingServiceWorker = newWorker;
-        window.dispatchEvent(new Event('appUpdateAvailable'));
+        offerUpdate(newWorker);
       }
     });
   });
 };
+
+// For the banner, which mounts after the splash and can miss the event.
+export const isAppUpdateWaiting = (): boolean => Boolean(waitingServiceWorker);
 
 const attachPushSubscriptionRepairFlow = () => {
   if (
@@ -200,12 +215,24 @@ const attachPushSubscriptionRepairFlow = () => {
   syncCurrentPushSubscription();
 };
 
-export const applyServiceWorkerUpdate = () => {
-  if (waitingServiceWorker) {
-    waitingServiceWorker.postMessage({ type: 'SKIP_WAITING' });
-  } else if (typeof window !== 'undefined') {
+const UPDATE_RELOAD_FALLBACK_MS = 4000;
+
+export const applyServiceWorkerUpdate = async () => {
+  if (typeof window === 'undefined') return;
+
+  const registration = isServiceWorkerSupported()
+    ? await navigator.serviceWorker.getRegistration('/').catch(() => undefined)
+    : undefined;
+  const waiting = registration?.waiting || waitingServiceWorker;
+  if (!waiting) {
     window.location.reload();
+    return;
   }
+
+  // The new version takes over and the controllerchange listener reloads into
+  // it. Reload anyway if that does not happen, so Refresh always does something.
+  waiting.postMessage({ type: 'SKIP_WAITING' });
+  setTimeout(() => window.location.reload(), UPDATE_RELOAD_FALLBACK_MS);
 };
 
 export const registerServiceWorker = async (): Promise<ServiceWorkerRegistration | null> => {

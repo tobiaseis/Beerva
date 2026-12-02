@@ -31,7 +31,10 @@ const loadTypeScriptModule = (relativePath, mocks = {}) => {
   return compiledModule.exports;
 };
 
+const STORAGE_KEY = 'sb-yzrfihijpusvjypypnip-auth-token';
+
 const makeSupabase = (session) => ({
+  './supabaseConfig': { SUPABASE_AUTH_STORAGE_KEY: STORAGE_KEY },
   './supabase': {
     supabase: {
       auth: {
@@ -56,6 +59,35 @@ const makeSupabase = (session) => ({
   const noSession = loadTypeScriptModule('src/lib/authSession.ts', makeSupabase(null));
   assert.equal(await noSession.getCurrentUserId(), null, 'returns null when there is no session');
   assert.equal(await noSession.getCurrentUser(), null, 'returns null user when there is no session');
+
+  // readStoredSession: the session saved on this device, read without waiting
+  // for supabase-js (which may be busy refreshing it over the network).
+  const { readStoredSession } = noSession;
+  const storageWith = (value) => ({ getItem: (key) => (key === STORAGE_KEY ? value : null) });
+  const saved = { access_token: 'a', refresh_token: 'r', expires_at: 1, expires_in: 3600, token_type: 'bearer', user: { id: 'user-1' } };
+  assert.deepEqual(readStoredSession(storageWith(JSON.stringify(saved))), saved, 'reads the saved session, even an expired one');
+  assert.equal(readStoredSession(storageWith(null)), null, 'nothing saved');
+  assert.equal(readStoredSession(storageWith('{not json')), null, 'unreadable');
+  assert.equal(readStoredSession(storageWith(JSON.stringify({ ...saved, refresh_token: undefined }))), null, 'a session that cannot be refreshed is no session');
+  assert.equal(readStoredSession(storageWith(JSON.stringify({ ...saved, user: null }))), null, 'a session without a user is no session');
+  assert.equal(readStoredSession({ getItem: () => { throw new Error('denied'); } }), null, 'blocked storage');
+  assert.equal(readStoredSession(null), null, 'no storage (native)');
+
+  const { loadTypeScriptModule: loadWithImports } = require('./loadTypeScriptModule');
+  const config = loadWithImports('src/lib/supabaseConfig.ts');
+  assert.equal(
+    config.SUPABASE_AUTH_STORAGE_KEY,
+    `sb-${new URL(config.SUPABASE_URL).hostname.split('.')[0]}-auth-token`,
+    "the storage key is supabase-js's own default, so sessions saved before still count"
+  );
+  assert.equal(config.SUPABASE_AUTH_STORAGE_KEY, STORAGE_KEY);
+  const supabaseSource = fs.readFileSync(path.join(root, 'src/lib/supabase.ts'), 'utf8');
+  assert.match(supabaseSource, /storageKey: SUPABASE_AUTH_STORAGE_KEY/, 'the client saves the session where readStoredSession looks');
+  assert.match(supabaseSource, /fetch: createSupabaseFetch\(/, 'the client uses the fetch that times out stalled auth requests');
+
+  const rootNavigatorSource = fs.readFileSync(path.join(root, 'src/navigation/RootNavigator.tsx'), 'utf8');
+  assert.match(rootNavigatorSource, /useState<Session \| null>\(storedSession\)/, 'startup shows the saved session straight away');
+  assert.match(rootNavigatorSource, /if \(!next && Platform\.OS === 'web' && readStoredSession\(\)\) return;/, 'a failed refresh never signs the user out while the session is still saved');
 
   const source = fs.readFileSync(path.join(root, 'src/lib/authSession.ts'), 'utf8');
   const codeOnly = source

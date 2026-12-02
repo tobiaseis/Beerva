@@ -47,6 +47,7 @@
     "test:feed-redesign": "node scripts/feedCardRedesign.test.js",
     "test:profile-panel": "node scripts/profileStatsPanel.test.js",
     "test:pwa-startup": "node scripts/pwaStartup.test.js",
+    "test:service-worker": "node scripts/serviceWorker.test.js",
     "generate:pwa-startup": "node scripts/generatePwaStartupImages.js",
     "test:pwa-install": "node scripts/pwaInstallPrompt.test.js",
     "test:record-session-drinks": "node scripts/recordSessionDrinks.test.js",
@@ -101,7 +102,8 @@
     "test:photo-crop": "node scripts/photoCrop.test.js",
     "qa:navigation": "node scripts/qa/checkNavigation.js",
     "qa:audit": "node scripts/qa/auditScreens.js --strict",
-    "qa:screens": "node scripts/qa/captureScreens.js --extra settings"
+    "qa:screens": "node scripts/qa/captureScreens.js --extra settings",
+    "qa:pwa-updates": "node scripts/qa/checkPwaUpdates.js"
   },
   "dependencies": {
     "@expo-google-fonts/big-shoulders-display": "^0.2.3",

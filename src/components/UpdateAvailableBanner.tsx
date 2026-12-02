@@ -4,7 +4,7 @@ import { RefreshCw, X } from 'lucide-react-native';
 import { colors } from '../theme/colors';
 import { typography } from '../theme/typography';
 import { radius, shadows } from '../theme/layout';
-import { applyServiceWorkerUpdate } from '../lib/pushNotifications';
+import { applyServiceWorkerUpdate, isAppUpdateWaiting } from '../lib/pushNotifications';
 
 export const UpdateAvailableBanner = () => {
   const [visible, setVisible] = useState(false);
@@ -24,6 +24,9 @@ export const UpdateAvailableBanner = () => {
     };
 
     window.addEventListener('appUpdateAvailable', handleUpdateAvailable);
+    // The update may have been found before this banner mounted (it mounts
+    // after the splash), or downloaded during an earlier launch.
+    if (isAppUpdateWaiting()) handleUpdateAvailable();
 
     return () => {
       window.removeEventListener('appUpdateAvailable', handleUpdateAvailable);
@@ -37,7 +40,7 @@ export const UpdateAvailableBanner = () => {
       duration: 150,
       useNativeDriver: true,
     }).start(() => {
-      applyServiceWorkerUpdate();
+      void applyServiceWorkerUpdate();
     });
   };
 

@@ -1,33 +1,113 @@
 // Beerva Service Worker (Push + Offline Caching)
+//
+// Every build is cached as one complete version: the app page (index.html)
+// together with every script and font it loads, in a cache named after the
+// build. The page is stored last, after everything it needs, so a cached page
+// can never point at JavaScript that is missing. (When it could, opening the
+// app after a deploy showed a blank screen until the app was closed.)
+//
+// A new version downloads in the background and then waits. It takes over when
+// the user taps Refresh on the "Update available" banner, or on the next launch
+// after the app has been closed; never in the middle of a launch.
 
-const CACHE_NAME = 'beerva-cache-v14';
-const OFFLINE_URLS = [
-  '/',
-  '/index.html',
+// Filled in by scripts/versionServiceWorker.js at build time. Unbuilt
+// (expo start) the list stays empty and the page is never cached.
+const CACHE_NAME = 'beerva-shell-dev';
+const VERSION_ASSETS = [];
+
+// Caches made before versions were cached whole.
+const LEGACY_CACHE_PREFIX = 'beerva-cache-';
+const SHELL_URL = '/';
+const OPTIONAL_URLS = [
   '/manifest.webmanifest',
   '/favicon-32.png',
   '/beerva-icon-192.png',
   '/beerva-notification-badge.png',
 ];
 
+const isHtmlResponse = (response) => {
+  return (response.headers.get('Content-Type') || '').toLowerCase().includes('text/html');
+};
+
+// Same-origin scripts the page loads at startup.
+const startupScriptsOf = (html) => [...html.matchAll(/<script[^>]*\ssrc="(\/[^"]+)"/g)].map((match) => match[1]);
+
+// Build files carry their content hash in the name, so a copy cached by an
+// earlier version is the same file and need not be downloaded again.
+const hasContentHash = (url) => /[0-9a-f]{32}\.[a-z0-9]+$/i.test(url);
+
+const fetchVersionAsset = async (url) => {
+  if (hasContentHash(url)) {
+    const cached = await caches.match(url);
+    if (cached && !isHtmlResponse(cached)) return cached;
+  }
+  const response = await fetch(url);
+  // A file that is no longer deployed is answered with index.html.
+  if (!response.ok || isHtmlResponse(response)) {
+    throw new Error(`${url} is not part of the deployed build`);
+  }
+  return response;
+};
+
+// Downloads this build's page and files and caches them as one version.
+// Throws, caching nothing, when the server no longer has this exact build.
+const cacheVersion = async () => {
+  if (!VERSION_ASSETS.length) return;
+
+  const shell = await fetch(SHELL_URL, { cache: 'no-cache' });
+  if (!shell.ok || !isHtmlResponse(shell)) {
+    throw new Error('The app page could not be downloaded');
+  }
+  const scripts = startupScriptsOf(await shell.clone().text());
+  if (!scripts.length || scripts.some((script) => !VERSION_ASSETS.includes(script))) {
+    throw new Error('The deployed app page belongs to a different build');
+  }
+
+  const responses = await Promise.all(VERSION_ASSETS.map(fetchVersionAsset));
+  const cache = await caches.open(CACHE_NAME);
+  await Promise.all(VERSION_ASSETS.map((url, index) => cache.put(url, responses[index])));
+  await cache.put(SHELL_URL, shell);
+};
+
+const cacheOptionalFiles = async () => {
+  const cache = await caches.open(CACHE_NAME);
+  await Promise.all(OPTIONAL_URLS.map(async (url) => {
+    try {
+      const response = await fetch(url);
+      if (response.ok && !isHtmlResponse(response)) await cache.put(url, response);
+    } catch {
+      // Icons and the manifest are nice to have offline, not required.
+    }
+  }));
+};
+
+const replacesLegacyWorker = async () => (
+  (await caches.keys()).some((name) => name.startsWith(LEGACY_CACHE_PREFIX))
+);
+
 self.addEventListener('install', (event) => {
-  event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => {
-      return Promise.all(
-        OFFLINE_URLS.map((url) => cache.add(url).catch(() => null))
-      );
-    }).then(() => self.skipWaiting())
-  );
+  event.waitUntil((async () => {
+    try {
+      await cacheVersion();
+    } catch (error) {
+      // Leave nothing half-filled. The browser keeps the current version and
+      // tries this update again on a later launch.
+      await caches.delete(CACHE_NAME);
+      throw error;
+    }
+    await cacheOptionalFiles();
+    // The worker before this one could start the app with a page whose scripts
+    // were gone. Replace it straight away, this one time, instead of waiting.
+    if (await replacesLegacyWorker()) await self.skipWaiting();
+  })());
 });
 
 self.addEventListener('activate', (event) => {
-  event.waitUntil(
-    caches.keys().then((cacheNames) => {
-      return Promise.all(
-        cacheNames.filter((name) => name !== CACHE_NAME).map((name) => caches.delete(name))
-      );
-    }).then(() => self.clients.claim())
-  );
+  event.waitUntil((async () => {
+    const cacheNames = await caches.keys();
+    await Promise.all(cacheNames.filter((name) => name !== CACHE_NAME).map((name) => caches.delete(name)));
+    await self.clients.claim();
+  })());
 });
 
 self.addEventListener('message', (event) => {
@@ -53,14 +133,38 @@ const isStaticAsset = (url) => {
   );
 };
 
-const isHtmlResponse = (response) => {
-  return (response.headers.get('Content-Type') || '').toLowerCase().includes('text/html');
-};
-
 const missingAssetResponse = () => new Response('Not found', {
   status: 404,
   headers: { 'Content-Type': 'text/plain; charset=utf-8' },
 });
+
+const offlineResponse = () => new Response('Beerva is offline. Check your connection and try again.', {
+  status: 503,
+  headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+});
+
+// Opening the app, or an in-app address such as /compete or /?tab=record.
+// Real files, such as the email confirmation page /auth-confirmed.html, are not.
+const isAppNavigation = (request) => (
+  request.mode === 'navigate' && !/\.[a-z0-9]+$/i.test(new URL(request.url).pathname)
+);
+
+// The app page of the cached version. It is never replaced here: a newer page
+// is only cached by the next version's install, together with its scripts.
+const openApp = async (event) => {
+  const cache = await caches.open(CACHE_NAME);
+  const cachedShell = await cache.match(SHELL_URL);
+  if (cachedShell) return cachedShell;
+
+  // Nothing cached (unbuilt, or the cache was cleared): use the network, and
+  // cache this version again in the background if the server still has it.
+  event.waitUntil(cacheVersion().catch(() => null));
+  try {
+    return await fetch(event.request);
+  } catch {
+    return offlineResponse();
+  }
+};
 
 self.addEventListener('fetch', (event) => {
   // Only handle GET requests for our origin
@@ -73,30 +177,12 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // App shell: show the cached PWA immediately, then refresh it in the background.
-  if (event.request.mode === 'navigate') {
-    event.respondWith(
-      caches.match('/').then((cachedResponse) => {
-        const networkFetch = fetch(event.request).then((response) => {
-          if (response.ok) {
-            const responseClone = response.clone();
-            caches.open(CACHE_NAME).then((cache) => {
-              cache.put('/', responseClone);
-            });
-          }
-          return response;
-        }).catch(() => (
-          cachedResponse
-          || caches.match('/index.html')
-          || new Response('Offline', {
-            status: 503,
-            headers: { 'Content-Type': 'text/plain; charset=utf-8' },
-          })
-        ));
+  if (isAppNavigation(event.request)) {
+    event.respondWith(openApp(event));
+    return;
+  }
 
-        return cachedResponse || networkFetch;
-      })
-    );
+  if (event.request.mode === 'navigate') {
     return;
   }
 
