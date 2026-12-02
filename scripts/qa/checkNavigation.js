@@ -10,6 +10,9 @@ const path = require('node:path');
 const { spawn } = require('node:child_process');
 const { ME, MADS, profiles, feedSessions, challenge, rpc, tables, activeSession, activeSessionBeers, LIVE_SESSION_ID, MATE } = require('./fixtures');
 const { acceptRealtime } = require('./fakeRealtime');
+const fs = require('node:fs');
+const os = require('node:os');
+const { PNG } = require('pngjs');
 
 let chromium;
 try {
@@ -728,6 +731,43 @@ const waitForMutation = async (mutations, table) => {
       await search.fill('zz');
       await page.getByText('No mate called "zz". You can only challenge mates who follow you back.', { exact: true }).waitFor({ timeout: 5000 });
       ok('the mate search suggests who is out first, finds mates as you type, and picks and drops them as chips');
+      assert.deepEqual(errors, []);
+      await context.close();
+    }
+
+    // 37. Admin: an official post photo is cropped to 4:5 and previewed as the feed shows it.
+    {
+      // A 1200 x 800 landscape test photo, so the 4:5 crop has to cut it.
+      const photo = new PNG({ width: 1200, height: 800 });
+      for (let y = 0; y < photo.height; y += 1) {
+        for (let x = 0; x < photo.width; x += 1) {
+          const index = (photo.width * y + x) << 2;
+          photo.data[index] = Math.round((x / photo.width) * 255);
+          photo.data[index + 1] = 120;
+          photo.data[index + 2] = Math.round((y / photo.height) * 255);
+          photo.data[index + 3] = 255;
+        }
+      }
+      const photoPath = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'beerva-qa-')), 'landscape.png');
+      fs.writeFileSync(photoPath, PNG.sync.write(photo));
+
+      const { context, page, errors } = await openContext(browser, { isAdmin: true });
+      await page.goto(`${base}/admin?initialSegment=official-posts`);
+      await page.getByRole('button', { name: 'Create official post' }).click({ timeout: 20000 });
+      await page.getByPlaceholder('Official Beerva announcement').fill('Julefrokost night');
+      const chooser = page.waitForEvent('filechooser');
+      await page.getByText('Choose photo', { exact: true }).click();
+      await (await chooser).setFiles(photoPath);
+      await page.getByRole('heading', { name: 'Crop photo', exact: true }).waitFor({ timeout: 15000 });
+      const frame = await page.getByLabel('Photo crop frame').boundingBox();
+      assert.ok(frame && Math.abs(frame.width / frame.height - 0.8) < 0.02, `the crop frame is 4:5 (${frame && (frame.width / frame.height).toFixed(3)})`);
+      await page.getByRole('button', { name: 'Zoom photo in' }).click();
+      await page.getByRole('button', { name: 'Use photo' }).click();
+      await page.getByRole('heading', { name: 'Crop photo', exact: true }).waitFor({ state: 'detached', timeout: 15000 });
+      const preview = page.getByLabel('Preview of the post in the feed');
+      await preview.getByText('Julefrokost night', { exact: true }).waitFor({ timeout: 10000 });
+      assert.ok(await preview.locator('img').count() > 0, 'the preview shows the cropped photo');
+      ok('admins crop an official post photo to 4:5 and see the post as the feed will show it');
       assert.deepEqual(errors, []);
       await context.close();
     }
