@@ -220,8 +220,10 @@ const adminScreenSource = read('src/screens/AdminToolsScreen.tsx');
 assert.match(adminScreenSource, /type AdminSegment = 'challenges' \| 'beverages' \| 'submissions' \| 'official-posts' \| 'moderation'/, 'admin tools should add official posts segment');
 assert.match(adminScreenSource, /fetchAdminOfficialPosts/, 'admin tools should load official posts');
 assert.match(adminScreenSource, /publishAdminOfficialPost/, 'admin tools should publish official posts');
-assert.match(adminScreenSource, /prepareWebImageFromPickerAsset/, 'web official photos should use shared compression');
-assert.match(adminScreenSource, /UPLOAD_IMAGE_MAX_WIDTH/, 'native official photos should reuse the session image width');
+// Official photos are cropped to 4:5, resized and compressed before upload by
+// PhotoCropModal (canvas on web, expo-image-manipulator on Android and iOS).
+assert.match(adminScreenSource, /<PhotoCropModal[\s\S]*?outputWidth=\{OFFICIAL_POST_PHOTO_WIDTH\}/, 'official photos should be cropped and resized before upload');
+assert.match(read('src/components/PhotoCropModal.tsx'), /canvas\.toBlob\(resolve, 'image\/jpeg', OUTPUT_QUALITY\)/, 'web official photos should be exported as compressed JPEG');
 assert.match(adminScreenSource, /official_post_images/, 'official photos should use the dedicated bucket');
 assert.match(adminScreenSource, /admins\/\$\{user\.id\}\/posts/, 'official photos should upload into the current admin folder');
 assert.match(adminScreenSource, /Send in-app notification/, 'composer should expose the in-app toggle');

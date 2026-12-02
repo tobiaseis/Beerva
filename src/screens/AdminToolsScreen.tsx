@@ -69,12 +69,18 @@ import { CHALLENGE_METRIC_TYPES, getChallengeMetricTitle } from '../lib/challeng
 import { confirmDestructive } from '../lib/dialogs';
 import {
   deletePublicImageUrl,
-  prepareWebImageFromPickerAsset,
   SelectedImage,
-  UPLOAD_IMAGE_MAX_WIDTH,
   uploadImageToBucket,
 } from '../lib/imageUpload';
-import { isOfficialWinnerPost, OfficialFeedPost } from '../lib/officialFeedPosts';
+import {
+  isOfficialWinnerPost,
+  mapOfficialFeedPostRow,
+  OFFICIAL_POST_PHOTO_ASPECT,
+  OFFICIAL_POST_PHOTO_WIDTH,
+  OfficialFeedPost,
+} from '../lib/officialFeedPosts';
+import { OfficialFeedPostCard } from '../components/OfficialFeedPostCard';
+import { PhotoCropModal } from '../components/PhotoCropModal';
 import { getBeverageCatalogItem } from '../lib/sessionBeers';
 import { supabase } from '../lib/supabase';
 import { colors } from '../theme/colors';
@@ -169,6 +175,8 @@ export const AdminToolsScreen = ({ navigation, route }: any) => {
   const [officialPostDraft, setOfficialPostDraft] = useState<AdminOfficialPostDraft>(createEmptyOfficialPostDraft);
   const [selectedOfficialPost, setSelectedOfficialPost] = useState<OfficialFeedPost | null>(null);
   const [selectedOfficialPostImage, setSelectedOfficialPostImage] = useState<SelectedImage | null>(null);
+  // A freshly chosen photo waiting in the cropper.
+  const [officialPostCropAsset, setOfficialPostCropAsset] = useState<ImagePicker.ImagePickerAsset | null>(null);
   const [officialPostImageChanged, setOfficialPostImageChanged] = useState(false);
   const [officialPostRequestKey, setOfficialPostRequestKey] = useState(createAdminRequestKey);
   const [pendingOfficialPostImageUrl, setPendingOfficialPostImageUrl] = useState<string | null>(null);
@@ -278,37 +286,20 @@ export const AdminToolsScreen = ({ navigation, route }: any) => {
     setActiveModal('official-post');
   };
 
-  const prepareOfficialPostImage = async (asset: ImagePicker.ImagePickerAsset) => {
-    if (Platform.OS === 'web') {
-      return prepareWebImageFromPickerAsset(asset);
-    }
-
-    const ImageManipulator = await import('expo-image-manipulator');
-    const manipResult = await ImageManipulator.manipulateAsync(
-      asset.uri,
-      [{ resize: { width: UPLOAD_IMAGE_MAX_WIDTH } }],
-      { compress: 0.6, format: ImageManipulator.SaveFormat.JPEG }
-    );
-
-    return {
-      uri: manipResult.uri,
-      mimeType: 'image/jpeg',
-    };
-  };
-
-  const setOfficialPostPhoto = async (asset: ImagePicker.ImagePickerAsset) => {
+  // A new photo goes through the cropper first; the crop is what gets uploaded.
+  const setOfficialPostPhoto = (asset: ImagePicker.ImagePickerAsset) => {
     if (pendingOfficialPostImageUrl) {
       setFormError('Retry publishing before changing the photo.');
       return;
     }
+    setFormError(null);
+    setOfficialPostCropAsset(asset);
+  };
 
-    try {
-      setFormError(null);
-      setSelectedOfficialPostImage(await prepareOfficialPostImage(asset));
-      setOfficialPostImageChanged(true);
-    } catch (error) {
-      setFormError(error instanceof Error ? error.message : 'Could not prepare official post photo.');
-    }
+  const confirmOfficialPostCrop = (image: SelectedImage) => {
+    setSelectedOfficialPostImage(image);
+    setOfficialPostImageChanged(true);
+    setOfficialPostCropAsset(null);
   };
 
   const removeOfficialPostPhoto = () => {
@@ -327,7 +318,7 @@ export const AdminToolsScreen = ({ navigation, route }: any) => {
       quality: 1,
     });
     if (result.canceled || !result.assets[0]) return;
-    await setOfficialPostPhoto(result.assets[0]);
+    setOfficialPostPhoto(result.assets[0]);
   };
 
   const takeOfficialPostPhoto = async () => {
@@ -344,7 +335,7 @@ export const AdminToolsScreen = ({ navigation, route }: any) => {
       cameraType: ImagePicker.CameraType.back,
     });
     if (result.canceled || !result.assets[0]) return;
-    await setOfficialPostPhoto(result.assets[0]);
+    setOfficialPostPhoto(result.assets[0]);
   };
 
   const selectOfficialPostChallenge = (challenge: AdminChallenge | null) => {
@@ -900,6 +891,19 @@ export const AdminToolsScreen = ({ navigation, route }: any) => {
     </View>
   ), [moderationLoading, moderationSearch, refreshModerationDrinks]);
 
+  // The draft as an official post, for "How it looks in the feed".
+  const officialPostPreview = useMemo(() => mapOfficialFeedPostRow({
+    id: 'preview',
+    kind: 'announcement',
+    title: officialPostDraft.title.trim() || 'Your title',
+    body: officialPostDraft.body.trim() || 'Your text',
+    image_url: selectedOfficialPostImage?.uri || null,
+    linked_challenge_id: officialPostDraft.linkedChallengeId,
+    published_at: new Date().toISOString(),
+    created_at: new Date().toISOString(),
+    metadata: {},
+  }), [officialPostDraft.body, officialPostDraft.linkedChallengeId, officialPostDraft.title, selectedOfficialPostImage?.uri]);
+
   const addAction = activeSegment === 'challenges'
       ? openNewChallenge
       : activeSegment === 'beverages'
@@ -1408,6 +1412,20 @@ export const AdminToolsScreen = ({ navigation, route }: any) => {
                       />
                     </>
                   ) : null}
+
+                  <FormLabel>How it looks in the feed</FormLabel>
+                  <View style={styles.officialPostPreview} accessibilityLabel="Preview of the post in the feed">
+                    <OfficialFeedPostCard post={officialPostPreview} onOpenProfile={() => {}} />
+                  </View>
+                  <PhotoCropModal
+                    visible={Boolean(officialPostCropAsset)}
+                    asset={officialPostCropAsset}
+                    aspect={OFFICIAL_POST_PHOTO_ASPECT}
+                    outputWidth={OFFICIAL_POST_PHOTO_WIDTH}
+                    title="Crop photo"
+                    onCancel={() => setOfficialPostCropAsset(null)}
+                    onConfirm={confirmOfficialPostCrop}
+                  />
                 </>
               )}
 
@@ -1844,10 +1862,13 @@ const styles = StyleSheet.create({
     paddingTop: 12,
   },
   officialPostPhotoPreview: {
-    width: '100%',
-    height: 180,
+    width: 120,
+    aspectRatio: OFFICIAL_POST_PHOTO_ASPECT,
     borderRadius: radius.md,
     backgroundColor: colors.cardMuted,
+  },
+  officialPostPreview: {
+    pointerEvents: 'none',
   },
   inlineActions: {
     flexDirection: 'row',
