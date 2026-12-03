@@ -33,6 +33,7 @@ import { WrappedScreen } from '../screens/WrappedScreen';
 import { MateChallengeScreen } from '../screens/MateChallengeScreen';
 import { NewMateChallengeScreen } from '../screens/NewMateChallengeScreen';
 import { getRecapLaunchParamsFromSearch, RecapLaunchParams } from '../lib/recapLaunchParams';
+import { getWrappedLaunchParamsFromSearch, WrappedLaunchParams } from '../lib/wrappedLaunchParams';
 import { getMateChallengeLaunchParamsFromSearch, MateChallengeLaunchParams } from '../lib/mateChallengeLaunchParams';
 import { EditSessionScreen } from '../screens/EditSessionScreen';
 import { HangoverRatingScreen } from '../screens/HangoverRatingScreen';
@@ -247,6 +248,19 @@ const clearRecapLaunchParams = () => {
   if (Platform.OS !== 'web' || typeof window === 'undefined') return;
   const url = new URL(window.location.href);
   url.searchParams.delete('recap');
+  url.searchParams.delete('notificationId');
+  window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
+};
+
+const getWrappedLaunchParamsFromUrl = (): WrappedLaunchParams | null => {
+  if (Platform.OS !== 'web' || typeof window === 'undefined') return null;
+  return getWrappedLaunchParamsFromSearch(window.location.search);
+};
+
+const clearWrappedLaunchParams = () => {
+  if (Platform.OS !== 'web' || typeof window === 'undefined') return;
+  const url = new URL(window.location.href);
+  url.searchParams.delete('wrapped');
   url.searchParams.delete('notificationId');
   window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
 };
@@ -474,6 +488,7 @@ export const RootNavigator = () => {
   const pendingChallengeOpenRef = useRef<ChallengeLaunchParams | null>(getChallengeLaunchParamsFromUrl());
   const pendingChugVerificationOpenRef = useRef<ChugVerificationLaunchParams | null>(getChugVerificationLaunchParamsFromUrl());
   const pendingRecapOpenRef = useRef<RecapLaunchParams | null>(getRecapLaunchParamsFromUrl());
+  const pendingWrappedOpenRef = useRef<WrappedLaunchParams | null>(getWrappedLaunchParamsFromUrl());
   const pendingMateChallengeOpenRef = useRef<MateChallengeLaunchParams | null>(getMateChallengeLaunchParamsFromUrl());
   const sessionUserId = session?.user?.id ?? null;
   useNativePushLifecycle(sessionUserId);
@@ -525,6 +540,12 @@ export const RootNavigator = () => {
       navigationRef.navigate('AdminTools', {
         initialSegment: target.initialSegment,
       });
+      markNotificationRead(target.notificationId);
+      return true;
+    }
+
+    if (target.kind === 'wrapped') {
+      navigationRef.navigate('Wrapped', { notificationId: target.notificationId });
       markNotificationRead(target.notificationId);
       return true;
     }
@@ -753,6 +774,15 @@ export const RootNavigator = () => {
       pendingChugVerificationOpenRef.current = null;
       navigationRef.navigate('ChugVerification', pendingChugVerificationOpen);
       clearChugVerificationLaunchParams();
+      return;
+    }
+
+    const pendingWrappedOpen = pendingWrappedOpenRef.current;
+    if (pendingWrappedOpen) {
+      pendingWrappedOpenRef.current = null;
+      navigationRef.navigate('Wrapped', { notificationId: pendingWrappedOpen.notificationId });
+      markNotificationRead(pendingWrappedOpen.notificationId);
+      clearWrappedLaunchParams();
       return;
     }
 

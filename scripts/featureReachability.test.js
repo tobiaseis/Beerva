@@ -93,6 +93,7 @@ const features = [
   ['Me: weekly streak', 'src/screens/ProfileScreen.tsx', /<WeeklyStreakBadge/],
   ['Me: your week (recap)', 'src/screens/ProfileScreen.tsx', /navigation\.navigate\('WeeklyRecap'\)/],
   ['Admin: preview Wrapped before launch', 'src/screens/AdminToolsScreen.tsx', /navigation\.navigate\('Wrapped'\)/],
+  ['Notifications: Wrapped launch', 'src/screens/NotificationsScreen.tsx', /navigation\.navigate\('Wrapped', \{ notificationId \}\)/],
   ['Me: this week receipt', 'src/components/me/ThisWeekReceipt.tsx', /fetchWeeklyRecap\(null\)/],
   ['Me: highlights open their details', 'src/components/ProfileStatsPanel.tsx', /setInsightModal\('best-session'\)[\s\S]*setInsightModal\('longest-streak'\)[\s\S]*setPubsModalVisible\(true\)/],
   ['Me: all-time totals open their details', 'src/components/ProfileStatsPanel.tsx', /setPintsModalVisible\(true\)[\s\S]*setUnitsModalVisible\(true\)/],

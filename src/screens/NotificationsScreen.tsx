@@ -12,7 +12,7 @@ import {
   NotificationMetadata,
 } from '../lib/notificationMessages';
 import { useNotifications } from '../lib/notificationsContext';
-import { buildFridayNudgeCopy, buildWeeklyRecapCopy } from '../../supabase/functions/_shared/engagementCopy';
+import { buildFridayNudgeCopy, buildWeeklyRecapCopy, buildWrappedLaunchCopy } from '../../supabase/functions/_shared/engagementCopy';
 import { getNotificationPostTarget, PostTarget } from '../lib/postTargets';
 import { groupNotificationRows, NotificationGroupRow } from '../lib/notificationGroups';
 import { MateChallengeNotificationCard } from '../components/compete/MateChallengeNotificationCard';
@@ -43,6 +43,7 @@ type NotificationType =
   | 'beverage_submission'
   | 'friday_nudge'
   | 'weekly_recap'
+  | 'wrapped'
   | 'mate_challenge_invite'
   | 'mate_challenge_response'
   | 'mate_challenge_cancelled'
@@ -323,6 +324,10 @@ export const NotificationsScreen = ({ navigation }: any) => {
     navigation.navigate('WeeklyRecap', weekStart ? { weekStart } : undefined);
   }, [navigation]);
 
+  const openWrapped = useCallback((notificationId: string) => {
+    navigation.navigate('Wrapped', { notificationId });
+  }, [navigation]);
+
   const openRecord = useCallback(() => {
     navigation.navigate('MainTabs', { screen: 'Record' });
   }, [navigation]);
@@ -483,6 +488,34 @@ export const NotificationsScreen = ({ navigation }: any) => {
             >
               <CalendarCheck color={colors.background} size={16} />
               <Text style={styles.hangoverActionText}>See your week</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      );
+    }
+
+    if (item.type === 'wrapped') {
+      const wrappedCopy = buildWrappedLaunchCopy();
+      return (
+        <View style={[styles.card, !item.read && styles.unreadCard]}>
+          <View style={styles.avatarContainer}>
+            <View style={styles.officialAvatar}>
+              <Image source={beervaLogo} style={styles.officialLogo} />
+            </View>
+          </View>
+          <View style={styles.content}>
+            <Text style={styles.username}>{wrappedCopy.title}</Text>
+            <Text style={styles.officialNotificationBody}>{wrappedCopy.body}</Text>
+            <Text style={styles.time}>{getTimeAgo(item.created_at)}</Text>
+            <TouchableOpacity
+              style={styles.hangoverActionButton}
+              onPress={() => openWrapped(item.id)}
+              activeOpacity={0.76}
+              accessibilityRole="button"
+              accessibilityLabel="Open your Wrapped"
+            >
+              <PartyPopper color={colors.background} size={16} />
+              <Text style={styles.hangoverActionText}>Open your Wrapped</Text>
             </TouchableOpacity>
           </View>
         </View>

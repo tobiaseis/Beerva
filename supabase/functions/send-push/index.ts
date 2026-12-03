@@ -8,7 +8,7 @@
 
 import webpush from 'npm:web-push@3.6.7';
 import { createClient } from 'jsr:@supabase/supabase-js@2';
-import { buildFridayNudgeCopy, buildWeeklyRecapCopy } from '../_shared/engagementCopy.ts';
+import { buildFridayNudgeCopy, buildWeeklyRecapCopy, buildWrappedLaunchCopy } from '../_shared/engagementCopy.ts';
 import { buildMateChallengeCopy, MateChallengeMetadata } from '../_shared/mateChallengeCopy.ts';
 
 const supabaseUrl = Deno.env.get('SUPABASE_URL')!;
@@ -147,6 +147,7 @@ type NotificationRow = {
   type: 'cheer' | 'invite' | 'session_started' | 'comment' | 'mention' | 'invite_response' | 'pub_crawl_started' | 'hangover_check' | 'follow' | 'chug_verification' | 'drinking_buddy_added' | 'official_post' | 'beverage_submission'
     | 'friday_nudge'
     | 'weekly_recap'
+    | 'wrapped'
     | 'mate_challenge_invite'
     | 'mate_challenge_response'
     | 'mate_challenge_cancelled'
@@ -347,6 +348,10 @@ Deno.serve(async (req) => {
     const recapCopy = buildWeeklyRecapCopy(record.metadata);
     title = recapCopy.title;
     bodyText = recapCopy.body;
+  } else if (record.type === 'wrapped') {
+    const wrappedCopy = buildWrappedLaunchCopy();
+    title = wrappedCopy.title;
+    bodyText = wrappedCopy.body;
   } else if (record.type.startsWith('mate_challenge_')) {
     const challengeCopy = buildMateChallengeCopy(record.type, actorName, record.metadata as MateChallengeMetadata | undefined);
     title = challengeCopy.title;
@@ -373,6 +378,8 @@ Deno.serve(async (req) => {
     url = `/?tab=record&notificationId=${encodeURIComponent(record.id)}`;
   } else if (record.type.startsWith('mate_challenge_') && record.reference_id) {
     url = `/?mate_challenge=${encodeURIComponent(record.reference_id)}&notificationId=${encodeURIComponent(record.id)}`;
+  } else if (record.type === 'wrapped') {
+    url = `/?wrapped=2026&notificationId=${encodeURIComponent(record.id)}`;
   } else if (record.type === 'weekly_recap' && record.metadata?.week_start) {
     url = `/?recap=${encodeURIComponent(record.metadata.week_start)}&notificationId=${encodeURIComponent(record.id)}`;
   } else if ((record.type === 'cheer' || record.type === 'comment' || record.type === 'mention') && record.reference_id) {
