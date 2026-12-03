@@ -863,6 +863,66 @@ const waitForMutation = async (mutations, table) => {
       await context.close();
     }
 
+    // 41. Wrapped launch: the home card, the Me row and the push link open it.
+    {
+      const { context, page, errors, mutations } = await openContext(browser, { fixedTime: '2026-12-14T19:00:00Z' });
+      await page.goto(`${base}/`);
+      await page.getByText('Your 2026 Wrapped is here', { exact: true }).waitFor({ timeout: 20000 });
+      await page.getByRole('button', { name: 'Open your 2026 Wrapped' }).click();
+      await page.getByText('Tap to start', { exact: true }).waitFor({ timeout: 20000 });
+      assert.equal(new URL(page.url()).pathname, '/wrapped');
+      await page.getByRole('button', { name: 'Close Wrapped' }).click();
+      await page.getByRole('tab', { name: /^Home/ }).waitFor({ timeout: 10000 });
+      assert.equal(await page.getByText('Your 2026 Wrapped is here', { exact: true }).count(), 0, 'opening it hides the home card');
+      ok('on launch evening Home leads with the Wrapped card, and it opens /wrapped');
+
+      await page.getByRole('tab', { name: /^Me/ }).click();
+      await page.getByRole('button', { name: 'Your 2026 Wrapped. Open it' }).click({ timeout: 20000 });
+      await page.getByText('Tap to start', { exact: true }).waitFor({ timeout: 20000 });
+      ok('Me has a Your 2026 Wrapped row');
+
+      await page.goto(`${base}/?wrapped=2026&notificationId=n-wrapped`);
+      await page.getByText('Tap to start', { exact: true }).waitFor({ timeout: 20000 });
+      assert.equal(new URL(page.url()).pathname, '/wrapped', 'the push link lands on Wrapped');
+      assert.ok(mutations.some((m) => m.table === 'notifications' && m.method === 'PATCH' && m.params.includes('n-wrapped')), 'the push is marked read');
+      ok('the launch push link opens Wrapped and marks the notification read');
+      assert.deepEqual(errors, []);
+      await context.close();
+    }
+
+    // 42. Wrapped share: the last card shares a 1080 x 1920 PNG (a download on desktop).
+    {
+      const { context, page, errors } = await openContext(browser, { fixedTime: '2026-12-16T19:00:00Z', reducedMotion: true });
+      await page.goto(`${base}/wrapped`);
+      await page.getByText('Tap to start', { exact: true }).waitFor({ timeout: 20000 });
+      const next = page.getByRole('button', { name: 'Next card' });
+      while (await page.getByRole('button', { name: 'Share your Wrapped' }).count() === 0) {
+        await next.click();
+      }
+      const download = page.waitForEvent('download', { timeout: 20000 });
+      await page.getByRole('button', { name: 'Share your Wrapped' }).click();
+      const file = await download;
+      assert.equal(file.suggestedFilename(), 'beerva-wrapped-2026.png');
+      const image = PNG.sync.read(fs.readFileSync(await file.path()));
+      assert.equal(image.width, 1080);
+      assert.equal(image.height, 1920);
+      const pixel = (x, y) => Array.from(image.data.slice((image.width * y + x) * 4, (image.width * y + x) * 4 + 3));
+      assert.deepEqual(pixel(10, 1910), [30, 23, 18], 'the stout ground fills the image');
+      let lager = 0;
+      for (let y = 200; y < 700; y += 2) {
+        for (let x = 0; x < 1080; x += 2) {
+          const [r, g, b] = pixel(x, y);
+          if (Math.abs(r - 242) < 12 && Math.abs(g - 169) < 12 && Math.abs(b - 59) < 12) lager += 1;
+        }
+      }
+      assert.ok(lager > 500, `the personality name is drawn in lager (${lager} pixels)`);
+      assert.equal(await page.getByText("Couldn't share the image. Try again.", { exact: true }).count(), 0);
+      await page.getByRole('button', { name: 'Share your Wrapped' }).waitFor({ timeout: 5000 });
+      ok('Share your Wrapped saves a 1080 x 1920 PNG of the share card');
+      assert.deepEqual(errors, []);
+      await context.close();
+    }
+
     assert.deepEqual(boundaryErrors, [], 'no flow hit the error screen');
   } finally {
     await browser.close();
