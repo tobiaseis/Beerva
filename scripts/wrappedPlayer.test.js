@@ -93,4 +93,53 @@ const cardKinds = () => {
   console.log('ok   font: Big Shoulders Display 900 is loaded as displayBlack');
 }
 
+// ---------------------------------------------------------------- building blocks
+
+{
+  const reactStub = { createElement: () => null };
+  const cap = loadWithMocks('src/components/wrapped/BottleCap.tsx', {
+    react: reactStub,
+    'react-native': { StyleSheet: { create: (styles) => styles, absoluteFill: {} }, Text: 'Text', View: 'View' },
+    'react-native-svg': { __esModule: true, default: 'Svg', Circle: 'Circle', Path: 'Path' },
+    '../../theme/typography': { fontFamily: { displayBlack: 'BigShouldersDisplay_900Black' } },
+  });
+  const capPath = cap.buildCapPath();
+  assert.match(capPath, /^M[\d. L]+Z$/, 'one closed path');
+  const points = capPath.slice(1, -1).split('L').map((point) => point.split(' ').map(Number));
+  assert.equal(points.length, 252);
+  assert.ok(points.every(([x, y]) => x >= 0 && x <= 100 && y >= 0 && y <= 100), 'inside the 100 x 100 box');
+  const radii = points.map(([x, y]) => Math.hypot(x - 50, y - 50));
+  assert.ok(Math.min(...radii) > 43 && Math.max(...radii) < 49, 'crimped between radius 43.4 and 48.6');
+
+  assert.equal(cap.getCapFontSize('Skål', 100), 19, 'short words get 19% of the cap');
+  for (const label of ['Wrapped', 'Pub Legend', 'Thirsty', 'Top 13%', 'Cheers', '63.8']) {
+    const fontSize = cap.getCapFontSize(label, 100);
+    const longest = Math.max(...label.split(' ').map((word) => word.length));
+    assert.ok(longest * 0.62 * fontSize <= 66.001, `${label}: the longest word fits inside the ring`);
+  }
+  assert.equal(cap.getCapFontSize('Unbelievably', 40), 11, 'never under 11 px');
+  console.log('ok   bottle cap: a crimped outline in its box, labels sized to fit');
+
+  const images = read('src/components/wrapped/wrappedImages.ts');
+  const files = [...images.matchAll(/require\('([^']+)'\)/g)].map((match) => match[1]);
+  assert.equal(files.length, 8, 'the intro and seven personality images');
+  for (const file of files) {
+    const full = path.resolve(root, 'src/components/wrapped', file);
+    assert.ok(fs.existsSync(full), `${file} exists`);
+    assert.ok(fs.statSync(full).size <= 200 * 1024, `${file} is 200 KB or less`);
+  }
+  for (const type of ['loyalist', 'explorer', 'pub_crawler', 'night_owl', 'weekend_warrior', 'party_starter', 'regular']) {
+    assert.match(images, new RegExp(`\\n  ${type}: require\\(`), `${type} has an image`);
+    assert.match(images, new RegExp(`\\n  ${type}: '[^']+',`), `${type} has a label for screen readers`);
+  }
+  console.log('ok   images: eight bundled JPEGs of 200 KB or less, each personality with a label');
+
+  const motion = read('src/components/wrapped/motion.tsx');
+  assert.match(motion, /export const USE_NATIVE_DRIVER = Platform\.OS !== 'web';/);
+  assert.match(motion, /Easing\.bezier\(0\.34, 1\.56, 0\.64, 1\)/, 'the overshoot curve');
+  assert.match(motion, /reduceMotion \? 1 : 0/, 'reduced motion starts at the end state');
+  assert.match(motion, /reduceMotion \? value : 0/, 'reduced motion shows the final number');
+  console.log('ok   motion: overshoot, native driver off the web, reduced motion shows end states');
+}
+
 console.log('\nwrapped player tests passed');
