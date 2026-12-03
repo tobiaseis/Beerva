@@ -2,7 +2,12 @@
 // tested without a device clock. Days follow the app's 06:00-06:00
 // Europe/Copenhagen drinking day, the same one streaks and recaps use.
 
+import { isWrappedOpen } from './wrapped';
+
+export const WRAPPED_HOME_CARD_KEY = 'wrapped:2026';
+
 export type HomeContextCard =
+  | { kind: 'wrapped'; key: typeof WRAPPED_HOME_CARD_KEY }
   | { kind: 'recap'; key: string; weekStart: string }
   | { kind: 'streak'; key: string; weeks: number; weekday: number }
   | { kind: 'challenge'; key: 'challenge' };
@@ -93,6 +98,12 @@ export const pickHomeContextCard = ({
 }: HomeContextInput): HomeContextCard | null => {
   const dismissed = new Set(dismissedKeys);
   const drinkingDay = getDrinkingDay(now);
+
+  // Wrapped outranks everything while it is open, until it is hidden. Only
+  // the date is checked: nothing is fetched for it at startup.
+  if (isWrappedOpen(now) && !dismissed.has(WRAPPED_HOME_CARD_KEY)) {
+    return { kind: 'wrapped', key: WRAPPED_HOME_CARD_KEY };
+  }
 
   if (drinkingDay) {
     const recapWeekStart = getRecapWeekStart(drinkingDay);

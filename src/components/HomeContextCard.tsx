@@ -1,12 +1,12 @@
 import React from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { CalendarCheck, ChevronRight, Flame, Trophy, X } from 'lucide-react-native';
+import { CalendarCheck, ChevronRight, Flame, PartyPopper, Trophy, X } from 'lucide-react-native';
 
 import { colors } from '../theme/colors';
 import { radius } from '../theme/layout';
 import { fontFamily, typography } from '../theme/typography';
 
-export type HomeContextCardKind = 'recap' | 'streak' | 'challenge';
+export type HomeContextCardKind = 'wrapped' | 'recap' | 'streak' | 'challenge';
 
 type HomeContextCardProps = {
   kind: HomeContextCardKind;
@@ -18,13 +18,14 @@ type HomeContextCardProps = {
 };
 
 const ICONS = {
+  wrapped: PartyPopper,
   recap: CalendarCheck,
   streak: Flame,
   challenge: Trophy,
 };
 
-// The single card above the feed: your week, a streak at risk, or the
-// challenge you're in. Home shows at most one, picked by pickHomeContextCard.
+// The single card above the feed: your Wrapped, your week, a streak at risk,
+// or the challenge you're in. Home shows at most one, picked by pickHomeContextCard.
 export const HomeContextCard = ({ kind, title, body, accessibilityLabel, onPress, onDismiss }: HomeContextCardProps) => {
   const Icon = ICONS[kind];
 

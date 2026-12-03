@@ -59,8 +59,9 @@ const read = (relativePath) => fs.readFileSync(path.join(root, relativePath), 'u
   // Summer time (UTC+2): Sunday 28 Jun 2026 18:10 local.
   assert.equal(pick('2026-06-28T16:10:00Z').weekStart, '2026-06-22');
   assert.equal(pick('2026-06-28T15:50:00Z'), null);
-  // Year boundary: Monday 4 Jan 2027 shows the week of 28 Dec.
-  assert.equal(pick('2027-01-04T10:00:00Z').weekStart, '2026-12-28');
+  // Year boundary: Monday 4 Jan 2027 shows the week of 28 Dec (once the
+  // Wrapped card, which outranks it until February, is hidden).
+  assert.equal(pick('2027-01-04T10:00:00Z', { dismissedKeys: ['wrapped:2026'] }).weekStart, '2026-12-28');
 
   assert.deepEqual(getStreakNudgeCopy(5, 4), {
     title: 'Keep your 5-week streak',

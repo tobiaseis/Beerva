@@ -64,6 +64,30 @@ const main = async () => {
   assert.match(notifications, /item\.type === 'wrapped'[\s\S]*buildWrappedLaunchCopy\(\)[\s\S]*openWrapped\(item\.id\)/);
   console.log('ok   links: ?wrapped=2026 on the web, the Android push and the notifications list all open Wrapped');
 
+  // ---------------------------------------------------------------- home card
+
+  const { pickHomeContextCard } = loadTypeScriptModule('src/lib/homeContext.ts');
+  const pick = (iso, dismissedKeys = []) => pickHomeContextCard({
+    now: new Date(iso),
+    weeklyStreak: { weeklyStreak: 3, activeThisWeek: false },
+    hasActiveChallenge: true,
+    dismissedKeys,
+  });
+  assert.deepEqual(pick('2026-12-14T19:00:00Z'), { kind: 'wrapped', key: 'wrapped:2026' }, 'launch evening: Wrapped first');
+  assert.equal(pick('2027-01-20T12:00:00Z').kind, 'wrapped', 'still there in January');
+  assert.equal(pick('2026-12-14T19:00:00Z', ['wrapped:2026']).kind, 'recap', 'hidden: the next card shows');
+  assert.notEqual(pick('2026-12-14T04:59:00Z').kind, 'wrapped', 'not before 14 December 06:00');
+  assert.notEqual(pick('2027-02-01T05:00:00Z').kind, 'wrapped', 'gone from 1 February 06:00');
+  console.log('ok   home card: Wrapped outranks the rest from 14 Dec 06:00 to 1 Feb 06:00, until hidden');
+
+  const feed = read('src/screens/FeedScreen.tsx');
+  assert.match(feed, /homeCard\.kind === 'wrapped'[\s\S]*title="Your 2026 Wrapped is here"[\s\S]*navigation\.navigate\('Wrapped'\)/);
+  assert.match(read('src/components/HomeContextCard.tsx'), /wrapped: PartyPopper,/);
+  const profile = read('src/screens/ProfileScreen.tsx');
+  assert.match(profile, /<WrappedProfileRow onOpen=\{\(\) => navigation\.navigate\('Wrapped'\)\} \/>\s*<ThisWeekReceipt/, 'the profile row sits above This week');
+  assert.match(read('src/components/me/WrappedProfileRow.tsx'), /if \(!isWrappedOpen\(now\)\) return null;/, 'the row only shows while Wrapped is open');
+  console.log('ok   entry points: home card and profile row open Wrapped');
+
   const pkg = JSON.parse(read('package.json') || '{}');
   assert.equal(pkg.scripts['test:wrapped-launch'], 'node scripts/wrappedLaunch.test.js');
   assert.match(pkg.dependencies['expo-sharing'] || '', /^~14\.0\./);
