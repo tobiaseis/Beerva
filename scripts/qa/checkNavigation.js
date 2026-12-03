@@ -8,7 +8,7 @@
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
-const { ME, MADS, profiles, feedSessions, challenge, rpc, tables, activeSession, activeSessionBeers, LIVE_SESSION_ID, MATE } = require('./fixtures');
+const { ME, MADS, profiles, feedSessions, challenge, rpc, tables, activeSession, activeSessionBeers, LIVE_SESSION_ID, MATE, wrappedRow } = require('./fixtures');
 const { acceptRealtime } = require('./fakeRealtime');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -38,11 +38,11 @@ const crawlRow = (startedAt) => ({ id: CRAWL_LIVE_ID, user_id: ME, status: 'acti
 
 const boundaryErrors = [];
 
-const openContext = async (browser, { activeSessionStartedAt = null, isAdmin = false, fixedTime = null, crawl = false } = {}) => {
+const openContext = async (browser, { activeSessionStartedAt = null, isAdmin = false, fixedTime = null, crawl = false, rpcOverrides = {}, reducedMotion = false } = {}) => {
   const mutations = [];
   const written = new Map();
   const realtimeJoins = [];
-  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block', reducedMotion: reducedMotion ? 'reduce' : 'no-preference' });
   await context.addInitScript(([key, value, userId]) => {
     window.localStorage.setItem(key, value);
     window.localStorage.setItem(`beerva.pushReminder.seen.${userId}`, '1');
@@ -74,7 +74,8 @@ const openContext = async (browser, { activeSessionStartedAt = null, isAdmin = f
         mutations.push({ method: 'RPC', table: name, body });
         return reply(crawlRow(new Date().toISOString()));
       }
-      return reply(rpc[name] ? rpc[name](body) : []);
+      const handler = rpcOverrides[name] || rpc[name];
+      return reply(handler ? handler(body) : []);
     }
     const table = url.pathname.slice('/rest/v1/'.length);
     if (table === 'sessions' && url.searchParams.get('status') === 'eq.active') {
@@ -768,6 +769,96 @@ const waitForMutation = async (mutations, table) => {
       await preview.getByText('Julefrokost night', { exact: true }).waitFor({ timeout: 10000 });
       assert.ok(await preview.locator('img').count() > 0, 'the preview shows the cropped photo');
       ok('admins crop an official post photo to 4:5 and see the post as the feed will show it');
+      assert.deepEqual(errors, []);
+      await context.close();
+    }
+
+    // 38. Wrapped: the story player taps, holds, pauses and remembers the week.
+    {
+      const { context, page, errors } = await openContext(browser, { fixedTime: '2026-12-16T19:00:00Z' });
+      let calls = 0;
+      await page.route('**/rest/v1/rpc/get_wrapped', (route) => {
+        calls += 1;
+        return route.fallback();
+      });
+      await page.goto(`${base}/wrapped`);
+      await page.getByText('Tap to start', { exact: true }).waitFor({ timeout: 20000 });
+      const next = page.getByRole('button', { name: 'Next card' });
+      const previous = page.getByRole('button', { name: 'Previous card' });
+      await next.click();
+      await page.getByText('You went out', { exact: true }).waitFor({ timeout: 5000 });
+      await page.getByText('Counted up to Mon 14 Dec. It updates every Monday.', { exact: true }).waitFor({ timeout: 5000 });
+      await previous.click();
+      await page.getByText('Tap to start', { exact: true }).waitFor({ timeout: 5000 });
+      ok('Wrapped opens at /wrapped, taps right to go on and left to go back');
+
+      // The intro card moves on by itself after 7 seconds.
+      await next.click();
+      await page.getByText('You went out', { exact: true }).waitFor({ timeout: 5000 });
+      await page.getByText('You drank', { exact: true }).waitFor({ timeout: 9000 });
+      ok('a card moves on by itself after 7 seconds');
+
+      // Pausing keeps the card past its 7 seconds; the button says Play.
+      await page.getByRole('button', { name: 'Pause' }).click();
+      await page.getByRole('button', { name: 'Play' }).waitFor({ timeout: 2000 });
+      await page.waitForTimeout(8000);
+      assert.ok(await page.getByText('You drank', { exact: true }).isVisible(), 'a paused card stays');
+      await page.getByRole('button', { name: 'Play' }).click();
+      await page.getByRole('button', { name: 'Pause' }).waitFor({ timeout: 2000 });
+      ok('Pause holds the card and the button turns into Play');
+
+      // Holding the right side pauses as well.
+      await next.click();
+      await page.getByText('You drank more pints than', { exact: true }).waitFor({ timeout: 5000 });
+      const box = await next.boundingBox();
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await page.mouse.down();
+      await page.waitForTimeout(8000);
+      assert.ok(await page.getByText('You drank more pints than', { exact: true }).isVisible(), 'holding keeps the card');
+      await page.mouse.up();
+      ok('holding a card pauses it');
+
+      // The week's copy is saved: a reload shows it without a second fetch.
+      assert.equal(calls, 1, 'one get_wrapped call');
+      const saved = await page.evaluate((key) => window.localStorage.getItem(key), `beerva.wrapped.2026.${ME}`);
+      assert.ok(saved && JSON.parse(saved).cutoff === wrappedRow.cutoff, 'the Wrapped is saved with its cutoff');
+      await page.reload();
+      await page.getByText('Tap to start', { exact: true }).waitFor({ timeout: 20000 });
+      assert.equal(calls, 1, 'the saved copy is used for the rest of the week');
+      ok('the Wrapped is fetched once a week and saved on the device');
+
+      await page.getByRole('button', { name: 'Close Wrapped' }).click();
+      await page.getByRole('tab', { name: /^Home/ }).waitFor({ timeout: 10000 });
+      ok('Close leaves Wrapped');
+      assert.deepEqual(errors, []);
+      await context.close();
+    }
+
+    // 39. Wrapped with reduced motion: final numbers at once and no auto-advance.
+    {
+      const { context, page, errors } = await openContext(browser, { fixedTime: '2026-12-16T19:00:00Z', reducedMotion: true });
+      await page.goto(`${base}/wrapped`);
+      await page.getByText('Tap to start', { exact: true }).waitFor({ timeout: 20000 });
+      assert.equal(await page.getByRole('button', { name: 'Pause' }).count(), 0, 'nothing to pause');
+      await page.waitForTimeout(8000);
+      assert.ok(await page.getByText('Tap to start', { exact: true }).isVisible(), 'the intro waits for a tap');
+      await page.getByRole('button', { name: 'Next card' }).click();
+      await page.getByText('47', { exact: true }).waitFor({ timeout: 2000 });
+      ok('reduced motion shows the final numbers at once and waits for a tap');
+      assert.deepEqual(errors, []);
+      await context.close();
+    }
+
+    // 40. Wrapped for someone with fewer than three nights.
+    {
+      const { context, page, errors } = await openContext(browser, {
+        fixedTime: '2026-12-16T19:00:00Z',
+        rpcOverrides: { get_wrapped: () => ({ year: 2026, cutoff: wrappedRow.cutoff, is_final: false, eligible: false, nights_out: 2 }) },
+      });
+      await page.goto(`${base}/wrapped`);
+      await page.getByText('Not enough nights for a Wrapped yet.', { exact: true }).waitFor({ timeout: 20000 });
+      await page.getByText('Three nights out in 2026 unlocks it. It updates every Monday.', { exact: true }).waitFor({ timeout: 5000 });
+      ok('fewer than three nights shows the not-enough-nights card');
       assert.deepEqual(errors, []);
       await context.close();
     }

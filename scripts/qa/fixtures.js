@@ -211,6 +211,44 @@ const notifications = [
   { id: 'n4', user_id: ME, actor_id: JONAS, type: 'follow', reference_id: null, read: true, created_at: minutesAgo(15000), metadata: {} },
 ];
 
+// tobi's Wrapped as get_wrapped returns it: every card has data, photos
+// are left out so nothing reaches the network.
+const wrappedRow = {
+  year: 2026,
+  cutoff: '2026-12-14T05:00:00+00:00',
+  is_final: false,
+  eligible: true,
+  nights_out: 47,
+  pints: { pints: 112.4, drinks: 160 },
+  rank: { percent: 87 },
+  top_beers: [
+    { name: 'Tuborg Grøn', drinks: 58, pints: 41.2 },
+    { name: 'Carlsberg Pilsner', drinks: 31, pints: 20.1 },
+    { name: 'Mikkeller Peter Pale and Mary', drinks: 12, pints: 7.4 },
+    { name: 'Guinness', drinks: 9, pints: 9 },
+    { name: 'Heineken', drinks: 6, pints: 3.5 },
+  ],
+  strongest_beer: { name: 'Mikkeller Black', abv: 17.5, day: '2026-03-06', pub: 'Kroen' },
+  split: { beer: 130, wine: 8, drink: 22 },
+  shots: { jagerbombs: 9, sambucas: 4 },
+  months: Array.from({ length: 12 }, (_, index) => ({ month: index + 1, pints: [6, 8, 9, 7, 10, 12, 18.4, 11, 9, 8, 9, 5][index], nights: [3, 4, 4, 3, 4, 5, 7, 4, 4, 3, 4, 2][index] })),
+  first_beer: { median_minutes: 885, p25_minutes: 840, p75_minutes: 990 },
+  biggest_night: { day: '2026-07-18', units: 17.2, pints: 4.8, pubs: ['Bodega', 'Kroen'], photo_url: null },
+  streak: { weeks: 9, start: '2026-06-01', end: '2026-08-02' },
+  top_pubs: { pubs: [
+    { name: 'Kroen', nights: 19, pints: 44.1 },
+    { name: 'Bodega', nights: 11, pints: 25.3 },
+    { name: 'Næste Bar', nights: 6, pints: 12 },
+    { name: 'Søgaards Bryghus', nights: 4, pints: 9.2 },
+    { name: 'Irish House', nights: 3, pints: 6.1 },
+  ], photo_url: null },
+  pub_crowns: ['Bodega'],
+  hangovers: { average: 5.2, mornings: 14, worst_score: 9, worst_morning: '2026-08-16' },
+  most_cheered: { post_type: 'session', post_id: 'qa-cheered', cheers: 12, comments: 3, day: '2026-07-18', pub: 'Kroen', photo_url: null },
+  personality: { type: 'loyalist', top_beer: 'Tuborg Grøn', top_beer_share: 0.52, distinct_beers: 14, distinct_pubs: 9, crawl_nights: 2, median_first_minutes: 885, weekend_share: 0.7, shot_share: 0.08, active_months: 12 },
+  beerva: { people: 64, pints: 3120.6, top_beer: 'Tuborg Grøn', top_pub: 'Kroen' },
+};
+
 const rpc = {
   get_session_feed_details: (body) => feedSessions.filter((row) => (body?.session_ids || []).includes(row.id)).map(detailRow),
   get_weekly_streaks: (body) => (body?.user_ids || []).map((id) => ({ user_id: id, weekly_streak: { [ME]: 5, [MADS]: 14 }[id] || 0, active_this_week: id !== ME, nights_this_week: id === ME ? 0 : 1 })),
@@ -245,6 +283,7 @@ const rpc = {
   invite_to_mate_challenge: () => null,
   leave_mate_challenge: () => null,
   cancel_mate_challenge: () => null,
+  get_wrapped: () => wrappedRow,
 };
 
 const tables = {
@@ -291,4 +330,4 @@ const tables = {
   pubs: (params) => ((params.get('id') || '').includes('pub-bodega') ? [{ id: 'pub-bodega', name: 'Bodega', city: 'Aalborg', address: null, latitude: 57.05, longitude: 9.92, place_category: 'pub', use_count: 3 }] : []),
 };
 
-module.exports = { ME, MADS, profiles, feedSessions, challenge, rpc, tables, activeSession, activeSessionBeers, LIVE_SESSION_ID, MATE };
+module.exports = { ME, MADS, profiles, feedSessions, challenge, rpc, tables, activeSession, activeSessionBeers, LIVE_SESSION_ID, MATE, wrappedRow };
