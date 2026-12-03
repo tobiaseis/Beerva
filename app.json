@@ -41,7 +41,7 @@
     },
     "android": {
       "package": "com.beerva.app",
-      "versionCode": 2,
+      "versionCode": 3,
       "googleServicesFile": "./google-services.json",
       "adaptiveIcon": {
         "foregroundImage": "./assets/beerva-android-adaptive-foreground.png",
