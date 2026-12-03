@@ -323,4 +323,73 @@ await assert.rejects(() => db.query(`select public.get_wrapped(2026)`), /permiss
 await db.exec('reset role');
 console.log('ok   get_wrapped: own year only, 2026 only, window or admin; internals and the cache are locked down');
 
+// Launch push: one 'wrapped' notification per eligible person with
+// engagement pushes on and a device to send to, never twice.
+await db.exec(`
+  alter table public.profiles add column engagement_pushes_enabled boolean not null default true;
+  create table public.notifications (
+    id uuid primary key default gen_random_uuid(), user_id uuid not null, actor_id uuid, type text not null,
+    reference_id uuid, metadata jsonb, read boolean not null default false, created_at timestamptz not null default now(),
+    constraint notifications_type_check check (type in ('cheer', 'weekly_recap', 'mate_challenge_result'))
+  );
+  create table public.push_subscriptions (user_id uuid not null);
+  create table public.native_push_tokens (user_id uuid not null);
+  create table public.engagement_push_log (
+    user_id uuid not null, kind text not null check (kind in ('friday_nudge', 'weekly_recap')), week_start date not null,
+    notification_id uuid references public.notifications(id) on delete set null, created_at timestamptz not null default now(),
+    primary key (user_id, kind, week_start)
+  );
+  create schema cron;
+  create table cron.job (jobid serial primary key, jobname text unique, schedule text, command text);
+  create function cron.schedule(job_name text, job_schedule text, job_command text) returns bigint language sql as
+    $$ insert into cron.job (jobname, schedule, command) values (job_name, job_schedule, job_command) returning jobid::bigint $$;
+  create function cron.unschedule(job_name text) returns boolean language sql as
+    $$ with gone as (delete from cron.job where jobname = job_name returning 1) select exists (select 1 from gone) $$;
+`);
+const launchSql = fs.readFileSync(path.join(migrationsDir, '20261202130000_add_wrapped_launch.sql'), 'utf8');
+await db.exec(launchSql);
+await db.exec(launchSql);
+console.log('ok   launch migration applies cleanly (and re-applies)');
+
+await q(`insert into public.notifications (user_id, type) values ($1, 'wrapped'), ($1, 'mate_challenge_result')`, [ME]);
+await assert.rejects(() => q(`insert into public.notifications (user_id, type) values ($1, 'wrapped_typo')`, [ME]), /notifications_type_check/);
+await q(`delete from public.notifications`);
+await q(`insert into public.push_subscriptions values ($1), ($2), ($3)`, [ME, FEW, LOW]);
+await q(`insert into public.native_push_tokens values ($1)`, [ADMIN]);
+await q(`update public.profiles set engagement_pushes_enabled = false where id = $1`, [LOW]);
+
+const inWindow = await one(`
+  select timezone('Europe/Copenhagen', now())::date = date '2026-12-14'
+     and timezone('Europe/Copenhagen', now())::time >= time '18:00'
+     and timezone('Europe/Copenhagen', now())::time < time '19:30'
+`);
+if (!inWindow) {
+  assert.equal(await one(`select public.queue_wrapped_launch()`), 0, 'outside Monday 14 December 18:00-19:30 nothing is sent');
+}
+assert.equal(await one(`select public.queue_wrapped_launch(true)`), 1, 'only ME: FEW and ADMIN have under 3 nights, LOW turned pushes off');
+const sent = await q(`select user_id, actor_id, type, reference_id, metadata from public.notifications`);
+assert.deepEqual(sent, [{ user_id: ME, actor_id: ME, type: 'wrapped', reference_id: null, metadata: { year: 2026 } }]);
+const logged = await q(`select kind, week_start::text as week_start, notification_id is not null as linked from public.engagement_push_log`);
+assert.deepEqual(logged, [{ kind: 'wrapped', week_start: '2026-12-14', linked: true }]);
+assert.equal(await one(`select public.queue_wrapped_launch(true)`), 0, 'never twice');
+await q(`update public.profiles set engagement_pushes_enabled = true where id = $1`, [LOW]);
+assert.equal(await one(`select public.queue_wrapped_launch(true, $1)`, [FEW]), 0, 'only_user_id: FEW is not eligible');
+assert.equal(await one(`select public.queue_wrapped_launch(true, $1)`, [LOW]), 1, 'only_user_id: LOW now gets it');
+console.log('ok   launch push: eligible people with pushes on, once each');
+
+const job = await q(`select schedule, command from cron.job where jobname = 'beerva-wrapped-launch'`);
+assert.equal(job.length, 1, 'one cron job, even after re-applying');
+assert.equal(job[0].schedule, '*/15 16-18 * * 1');
+assert.match(job[0].command, /select public\.queue_wrapped_launch\(\);/);
+assert.match(job[0].command, /cron\.unschedule\('beerva-wrapped-launch'\)[\s\S]*2026-12-15 00:00/, 'the job removes itself after launch day');
+await assert.rejects(() => asUser(ME, `select public.queue_wrapped_launch(true)`), /permission denied/);
+console.log('ok   launch cron: Mondays 16-18 UTC every 15 minutes, gone after launch day; clients cannot queue');
+
+const mix = await q(fs.readFileSync(path.join(repo, 'scripts/sql/wrappedPersonalityMix.sql'), 'utf8'));
+assert.ok(mix.length > 0, 'the mix query lists the eligible people by type');
+const knownTypes = ['loyalist', 'explorer', 'pub_crawler', 'night_owl', 'weekend_warrior', 'party_starter', 'regular'];
+assert.ok(mix.every((row) => knownTypes.includes(row.personality)), 'only known types');
+assert.ok(Math.abs(mix.reduce((sum, row) => sum + Number(row.percent), 0) - 100) < 0.5, 'percentages add up to 100');
+console.log(`ok   personality mix query: ${mix.map((row) => `${row.personality} ${row.percent}%`).join(', ')}`);
+
 console.log('\nALL WRAPPED CHECKS PASSED');
