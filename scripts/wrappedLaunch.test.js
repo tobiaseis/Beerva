@@ -88,6 +88,84 @@ const main = async () => {
   assert.match(read('src/components/me/WrappedProfileRow.tsx'), /if \(!isWrappedOpen\(now\)\) return null;/, 'the row only shows while Wrapped is open');
   console.log('ok   entry points: home card and profile row open Wrapped');
 
+  // ---------------------------------------------------------------- share image
+
+  const { SHARE_IMAGE, SHARE_FILE_NAME } = loadTypeScriptModule('src/lib/wrappedShareImage.ts');
+  assert.deepEqual(SHARE_IMAGE, { width: 1080, height: 1920 });
+  assert.equal(SHARE_FILE_NAME, 'beerva-wrapped-2026.png');
+
+  // Android: view-shot writes a 1080 x 1920 PNG, expo-sharing opens the sheet.
+  const captures = [];
+  const sharing = { available: true, calls: [] };
+  const nativeShare = loadWithMocks('src/lib/wrappedShare.ts', {
+    'react-native-view-shot': { captureRef: async (view, options) => { captures.push(options); return 'file:///tmp/wrapped.png'; } },
+    'expo-sharing': {
+      isAvailableAsync: async () => sharing.available,
+      shareAsync: async (uri, options) => sharing.calls.push({ uri, options }),
+    },
+  });
+  assert.equal(await nativeShare.shareWrappedImage({ current: {} }), 'shared');
+  assert.deepEqual(captures.pop(), { format: 'png', quality: 1, result: 'tmpfile', width: 1080, height: 1920 });
+  assert.deepEqual(sharing.calls.pop(), { uri: 'file:///tmp/wrapped.png', options: { mimeType: 'image/png', dialogTitle: 'Share your Wrapped', UTI: 'public.png' } });
+  sharing.available = false;
+  await assert.rejects(() => nativeShare.shareWrappedImage({ current: {} }), /not available/);
+
+  // Web: html2canvas draws the poster node at scale 1; the PNG goes to the
+  // share sheet when the browser has one, otherwise it downloads.
+  const drawn = [];
+  const canvasOf = (width, height) => ({
+    width,
+    height,
+    getContext: () => ({ drawImage: (source, x, y, w, h) => drawn.push({ from: [source.width, source.height], to: [w, h] }) }),
+    toBlob: (callback, type) => callback(new Blob(['png bytes'], { type })),
+  });
+  let rendered = canvasOf(1080, 1920);
+  const html2canvasCalls = [];
+  const webShare = loadWithMocks('src/lib/wrappedShare.web.ts', {
+    html2canvas: { __esModule: true, default: async (element, options) => { html2canvasCalls.push({ element, options }); return rendered; } },
+  });
+  const links = [];
+  setGlobal('document', {
+    createElement: (tag) => (tag === 'canvas'
+      ? canvasOf(0, 0)
+      : { click() { links.push({ href: this.href, download: this.download }); }, remove() {} }),
+    body: { appendChild: () => {} },
+  });
+  setGlobal('URL', Object.assign(function URLStub() {}, { createObjectURL: () => 'blob:wrapped', revokeObjectURL: () => {} }));
+  const node = { id: 'poster-node' };
+
+  setGlobal('navigator', {});
+  assert.equal(await webShare.shareWrappedImage({ current: node }), 'downloaded', 'no share sheet: the PNG downloads');
+  assert.equal(html2canvasCalls[0].element, node, 'the poster node is drawn');
+  assert.deepEqual(html2canvasCalls[0].options, { backgroundColor: null, scale: 1, useCORS: true, logging: false });
+  assert.deepEqual(links.pop(), { href: 'blob:wrapped', download: 'beerva-wrapped-2026.png' });
+  assert.deepEqual(drawn, [], 'already 1080 x 1920: no resize');
+
+  const shared = [];
+  setGlobal('navigator', { canShare: () => true, share: async (data) => shared.push(data) });
+  rendered = canvasOf(2160, 3840);
+  assert.equal(await webShare.shareWrappedImage({ current: node }), 'shared', 'phones: the share sheet with the file');
+  assert.deepEqual(drawn.pop(), { from: [2160, 3840], to: [1080, 1920] }, 'a larger drawing is scaled to 1080 x 1920');
+  assert.equal(shared[0].files[0].name, 'beerva-wrapped-2026.png');
+  assert.equal(shared[0].files[0].type, 'image/png');
+
+  setGlobal('navigator', { canShare: () => true, share: async () => { throw Object.assign(new Error('closed'), { name: 'AbortError' }); } });
+  assert.equal(await webShare.shareWrappedImage({ current: node }), 'cancelled', 'closing the share sheet is not an error');
+  setGlobal('navigator', { canShare: () => true, share: async () => { throw new Error('blocked'); } });
+  await assert.rejects(() => webShare.shareWrappedImage({ current: node }), /blocked/);
+  await assert.rejects(() => webShare.shareWrappedImage({ current: null }), /not on screen/);
+  console.log('ok   share: 1080 x 1920 PNG; share sheet on Android; share sheet, download or cancel on the web');
+
+  const poster = read('src/components/wrapped/SharePoster.tsx');
+  assert.match(poster, /Platform\.OS === 'web' \? SHARE_IMAGE\.width : SHARE_IMAGE\.width \/ PixelRatio\.get\(\)/, '1080 device pixels wide');
+  assert.match(poster, /<CardShell kind="share" topInset=\{0\}>/, 'no room for player controls');
+  assert.match(poster, /onImageLoad=\{onReady\}/, 'captured once the picture has loaded');
+  const screen = read('src/screens/WrappedScreen.tsx');
+  assert.match(screen, /kind === 'share' \? <ShareActions state=\{shareState\} onShare=\{startShare\} \/> : null/);
+  assert.match(screen, /shareState === 'preparing' && state\.status === 'ready'[\s\S]*<SharePoster ref=\{posterRef\}/);
+  assert.match(read('src/components/wrapped/ShareActions.tsx'), /Couldn't share the image\. Try again\./);
+  console.log('ok   share card: button on the last card, poster drawn behind the player, error message');
+
   const pkg = JSON.parse(read('package.json') || '{}');
   assert.equal(pkg.scripts['test:wrapped-launch'], 'node scripts/wrappedLaunch.test.js');
   assert.match(pkg.dependencies['expo-sharing'] || '', /^~14\.0\./);

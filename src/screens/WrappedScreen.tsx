@@ -1,20 +1,27 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, StatusBar, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { X } from 'lucide-react-native';
 
 import { CardShell } from '../components/wrapped/CardShell';
+import { ShareActions, ShareState } from '../components/wrapped/ShareActions';
+import { SharePoster } from '../components/wrapped/SharePoster';
 import { WrappedCardProvider } from '../components/wrapped/WrappedCardContext';
 import { PlayerButton, WrappedPlayer } from '../components/wrapped/WrappedPlayer';
 import { Body, Head } from '../components/wrapped/WrappedText';
 import { getWrappedCardSize, wrappedColors } from '../components/wrapped/wrappedTheme';
 import { getCurrentUserId } from '../lib/authSession';
 import { useReducedMotion } from '../lib/useReducedMotion';
+import { WrappedCardKind } from '../lib/wrapped';
 import { loadWrapped, WrappedLoad } from '../lib/wrappedApi';
+import { shareWrappedImage } from '../lib/wrappedShare';
 import { fontFamily } from '../theme/typography';
 
 type ScreenState = { status: 'loading' } | WrappedLoad;
+
+// Capture anyway if the picture's load event never comes.
+const POSTER_READY_FALLBACK_MS = 3000;
 
 const MessageCard = ({ title, body, onClose, action }: {
   title: string;
@@ -68,6 +75,40 @@ export const WrappedScreen = () => {
     };
   }, [attempt]);
 
+  // Sharing: the poster is drawn behind the player, captured once its picture
+  // has loaded, then removed again.
+  const [shareState, setShareState] = useState<ShareState>('idle');
+  const posterRef = useRef<View>(null);
+  const captured = useRef(false);
+
+  const capturePoster = useCallback(() => {
+    if (captured.current || !posterRef.current) return;
+    captured.current = true;
+    requestAnimationFrame(() => {
+      shareWrappedImage(posterRef)
+        .then(() => setShareState('idle'))
+        .catch((error) => {
+          console.warn('Wrapped share failed:', error);
+          setShareState('error');
+        });
+    });
+  }, []);
+
+  useEffect(() => {
+    if (shareState !== 'preparing') return undefined;
+    const timer = setTimeout(capturePoster, POSTER_READY_FALLBACK_MS);
+    return () => clearTimeout(timer);
+  }, [capturePoster, shareState]);
+
+  const startShare = useCallback(() => {
+    captured.current = false;
+    setShareState('preparing');
+  }, []);
+
+  const renderCardActions = useCallback((kind: WrappedCardKind) => (
+    kind === 'share' ? <ShareActions state={shareState} onShare={startShare} /> : null
+  ), [shareState, startShare]);
+
   const close = useCallback(() => {
     if (navigation.canGoBack()) navigation.goBack();
     else navigation.navigate('MainTabs');
@@ -87,6 +128,7 @@ export const WrappedScreen = () => {
         height={card.height}
         reduceMotion={reduceMotion}
         onClose={close}
+        renderCardActions={renderCardActions}
       />
     );
   } else {
@@ -112,6 +154,12 @@ export const WrappedScreen = () => {
   return (
     <View style={[styles.screen, { paddingTop: insets.top, paddingBottom: insets.bottom, paddingLeft: insets.left, paddingRight: insets.right }]}>
       <StatusBar barStyle="light-content" />
+      {shareState === 'preparing' && state.status === 'ready' ? (
+        <>
+          <SharePoster ref={posterRef} wrapped={state.wrapped} onReady={capturePoster} />
+          <View style={styles.posterCover} pointerEvents="none" />
+        </>
+      ) : null}
       {content}
     </View>
   );
@@ -123,6 +171,12 @@ const styles = StyleSheet.create({
     backgroundColor: wrappedColors.stout,
     alignItems: 'center',
     justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  // Hides the poster while it is captured.
+  posterCover: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: wrappedColors.stout,
   },
   messageFrame: {
     overflow: 'hidden',

@@ -96,6 +96,7 @@ const features = [
   ['Home: your Wrapped card', 'src/screens/FeedScreen.tsx', /navigation\.navigate\('Wrapped'\)/],
   ['Me: your Wrapped row', 'src/screens/ProfileScreen.tsx', /<WrappedProfileRow onOpen=\{\(\) => navigation\.navigate\('Wrapped'\)\}/],
   ['Notifications: Wrapped launch', 'src/screens/NotificationsScreen.tsx', /navigation\.navigate\('Wrapped', \{ notificationId \}\)/],
+  ['Wrapped: share image', 'src/screens/WrappedScreen.tsx', /shareWrappedImage\(posterRef\)/],
   ['Me: this week receipt', 'src/components/me/ThisWeekReceipt.tsx', /fetchWeeklyRecap\(null\)/],
   ['Me: highlights open their details', 'src/components/ProfileStatsPanel.tsx', /setInsightModal\('best-session'\)[\s\S]*setInsightModal\('longest-streak'\)[\s\S]*setPubsModalVisible\(true\)/],
   ['Me: all-time totals open their details', 'src/components/ProfileStatsPanel.tsx', /setPintsModalVisible\(true\)[\s\S]*setUnitsModalVisible\(true\)/],
