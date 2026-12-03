@@ -7,6 +7,8 @@ export const fontFamily = {
   // own font file, so styles using it keep fontWeight at '400' (a heavier
   // weight would make browsers synthesise a fake bold).
   display: 'BigShouldersDisplay_800ExtraBold',
+  // The heaviest weight, for Wrapped's giant numbers and words.
+  displayBlack: 'BigShouldersDisplay_900Black',
   displayNumber: 'BigShouldersDisplay_700Bold',
   body: 'Inter_400Regular',
   bodyMedium: 'Inter_500Medium',

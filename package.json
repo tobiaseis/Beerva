@@ -101,6 +101,7 @@
     "test:mate-search": "node scripts/mateSearch.test.js",
     "test:photo-crop": "node scripts/photoCrop.test.js",
     "test:wrapped": "node scripts/wrapped.test.js",
+    "test:wrapped-player": "node scripts/wrappedPlayer.test.js",
     "qa:navigation": "node scripts/qa/checkNavigation.js",
     "qa:audit": "node scripts/qa/auditScreens.js --strict",
     "qa:screens": "node scripts/qa/captureScreens.js --extra settings",
