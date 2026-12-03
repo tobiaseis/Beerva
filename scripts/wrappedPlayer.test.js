@@ -142,4 +142,28 @@ const cardKinds = () => {
   console.log('ok   motion: overshoot, native driver off the web, reduced motion shows end states');
 }
 
+// ---------------------------------------------------------------- cards
+
+{
+  const registry = read('src/components/wrapped/cards/index.ts');
+  for (const kind of cardKinds()) {
+    const entry = registry.match(new RegExp(`\\n  ${kind}: ([A-Za-z]+),`));
+    assert.ok(entry, `${kind} is in CARD_COMPONENTS`);
+    const source = read(`src/components/wrapped/cards/${entry[1]}.tsx`);
+    assert.ok(source, `${entry[1]}.tsx exists`);
+    assert.match(source, new RegExp(`<CardShell kind="${kind}"`), `${entry[1]} draws the ${kind} card`);
+  }
+  const cardFiles = fs.readdirSync(path.join(root, 'src/components/wrapped/cards')).filter((file) => file.endsWith('.tsx'));
+  assert.equal(cardFiles.length, 19, 'one file per card');
+  for (const file of cardFiles) {
+    const source = read(`src/components/wrapped/cards/${file}`);
+    assert.doesNotMatch(source, /useNativeDriver: (true|false)/, `${file} uses USE_NATIVE_DRIVER`);
+    assert.doesNotMatch(source, /#[0-9A-Fa-f]{6}/, `${file} takes its colours from wrappedColors`);
+  }
+  const share = read('src/components/wrapped/cards/ShareCard.tsx');
+  assert.match(share, /export const ShareCardContent = /, 'the share content can be drawn again for the poster');
+  assert.doesNotMatch(share, /photoUrl|PhotoUrl/, 'the share image has no people\u2019s photos');
+  console.log('ok   cards: all 19 registered, one file each, colours and motion from the shared modules');
+}
+
 console.log('\nwrapped player tests passed');
