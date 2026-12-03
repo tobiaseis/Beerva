@@ -6,6 +6,7 @@ import { AppButton } from '../components/AppButton';
 import { Surface } from '../components/Surface';
 import { showAlert } from '../lib/dialogs';
 import { hapticError, hapticLight, hapticSuccess } from '../lib/haptics';
+import { HANGOVER_LABELS } from '../lib/hangoverLabels';
 import { supabase } from '../lib/supabase';
 import { colors } from '../theme/colors';
 import { radius, shadows, spacing } from '../theme/layout';
@@ -18,19 +19,6 @@ type TargetSummary = {
   title: string;
   subtitle: string;
   currentScore: number | null;
-};
-
-const scoreLabels: Record<number, string> = {
-  1: 'Fresh',
-  2: 'Fine',
-  3: 'Thirsty',
-  4: 'Creaky',
-  5: 'Foggy',
-  6: 'Fragile',
-  7: 'Haunted',
-  8: 'Ruined',
-  9: 'Pray',
-  10: 'Legend',
 };
 
 const formatPublishedAt = (dateString?: string | null) => {
@@ -228,7 +216,7 @@ export const HangoverRatingScreen = ({ navigation, route }: any) => {
                       ) : (
                         <>
                           <Text style={styles.scoreNumber}>{score}</Text>
-                          <Text style={styles.scoreLabel} numberOfLines={1}>{scoreLabels[score]}</Text>
+                          <Text style={styles.scoreLabel} numberOfLines={1}>{HANGOVER_LABELS[score]}</Text>
                         </>
                       )}
                     </TouchableOpacity>
