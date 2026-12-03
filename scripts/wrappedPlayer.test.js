@@ -166,4 +166,40 @@ const cardKinds = () => {
   console.log('ok   cards: all 19 registered, one file each, colours and motion from the shared modules');
 }
 
+// ---------------------------------------------------------------- player, screen and route
+
+{
+  const player = read('src/components/wrapped/WrappedPlayer.tsx');
+  assert.match(player, /export const CARD_MS = 7000;/, 'seven seconds a card');
+  for (const label of ['Previous card', 'Next card']) {
+    assert.ok(player.includes(`accessibilityLabel="${label}"`), `${label} is labelled`);
+  }
+  assert.ok(player.includes('<PlayerButton label="Close Wrapped"'), 'Close Wrapped is labelled');
+  assert.match(player, /label=\{paused \? 'Play' : 'Pause'\}/, 'the pause button says what it does');
+  assert.match(player, /onLongPress=\{\(\) => setHeld\(true\)\}/, 'hold to pause');
+  assert.match(player, /const autoAdvance = Boolean\(wrapped\) && !reduceMotion;/, 'no auto-advance while loading or under reduced motion');
+  assert.match(player, /styles\.backZone[\s\S]*flex: 1,[\s\S]*nextZone: \{\s*flex: 2,/, 'left third back, right two thirds on');
+  assert.match(player, /event\.key === 'Escape'\) onClose\(\)/, 'Escape closes on the web');
+  assert.match(player, /renderCardActions\?: \(kind: WrappedCardKind\) => React\.ReactNode;/, 'room for the share button');
+
+  const screen = read('src/screens/WrappedScreen.tsx');
+  assert.match(screen, /loadWrapped\(userId\)/, 'the screen loads through the weekly cache');
+  for (const text of [
+    'Not enough nights for a Wrapped yet.',
+    'Three nights out in 2026 unlocks it. It updates every Monday.',
+    "Check your connection and try again.",
+    "label: 'Try again'",
+  ]) {
+    assert.ok(screen.includes(text), `the screen says "${text}"`);
+  }
+  assert.match(screen, /navigation\.canGoBack\(\)\) navigation\.goBack\(\);\s*else navigation\.navigate\('MainTabs'\);/, 'closing never strands you');
+
+  const navigator = read('src/navigation/RootNavigator.tsx');
+  assert.match(navigator, /import \{ WrappedScreen \} from '\.\.\/screens\/WrappedScreen';/);
+  assert.match(navigator, /Wrapped: \{ notificationId\?: string \| null \} \| undefined;/);
+  assert.match(navigator, /Wrapped: 'wrapped',/, '/wrapped opens it on the web');
+  assert.match(navigator, /<Stack\.Screen name="Wrapped" component=\{WrappedScreen\}/);
+  console.log('ok   player: 7 s cards, labelled tap zones, hold and pause, Escape; screen states; /wrapped route');
+}
+
 console.log('\nwrapped player tests passed');

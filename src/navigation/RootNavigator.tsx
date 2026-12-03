@@ -29,6 +29,7 @@ import { ProfileSetupScreen } from '../screens/ProfileSetupScreen';
 import { NotificationsScreen } from '../screens/NotificationsScreen';
 import { PostDetailScreen } from '../screens/PostDetailScreen';
 import { WeeklyRecapScreen } from '../screens/WeeklyRecapScreen';
+import { WrappedScreen } from '../screens/WrappedScreen';
 import { MateChallengeScreen } from '../screens/MateChallengeScreen';
 import { NewMateChallengeScreen } from '../screens/NewMateChallengeScreen';
 import { getRecapLaunchParamsFromSearch, RecapLaunchParams } from '../lib/recapLaunchParams';
@@ -96,6 +97,7 @@ type RootStackParamList = {
   AdminTools: { initialSegment?: 'submissions' } | undefined;
   Settings: { showPushReminderHint?: boolean } | undefined;
   WeeklyRecap: { weekStart?: string; notificationId?: string | null } | undefined;
+  Wrapped: { notificationId?: string | null } | undefined;
   MateChallenge: { challengeId: string };
   NewMateChallenge: { mateId?: string; challengeId?: string } | undefined;
 };
@@ -156,6 +158,7 @@ const linking: LinkingOptions<RootStackParamList> = {
       AdminTools: 'admin',
       Settings: 'settings',
       WeeklyRecap: 'recap/:weekStart?',
+      Wrapped: 'wrapped',
       MateChallenge: 'compete/mate/:challengeId',
       NewMateChallenge: 'challenge-a-mate',
     },
@@ -844,6 +847,7 @@ export const RootNavigator = () => {
                   <Stack.Screen name="AdminTools" component={AdminToolsScreen} />
                   <Stack.Screen name="Settings" component={SettingsScreen} />
                   <Stack.Screen name="WeeklyRecap" component={WeeklyRecapScreen} />
+                  <Stack.Screen name="Wrapped" component={WrappedScreen} options={{ animation: 'fade', contentStyle: { backgroundColor: '#1E1712' } }} />
                   <Stack.Screen name="MateChallenge" component={MateChallengeScreen} />
                   <Stack.Screen name="NewMateChallenge" component={NewMateChallengeScreen} options={{ animation: 'slide_from_bottom' }} />
                 </Stack.Navigator>
