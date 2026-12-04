@@ -28,6 +28,9 @@ export type NotificationMetadata = {
   mates_out?: number | string | null;
   nights_out?: number | string | null;
   seen_by?: number | string | null;
+  comment_id?: string | null;
+  comment_excerpt?: string | null;
+  push?: boolean | null;
 };
 
 export type NotificationMessageInput = {

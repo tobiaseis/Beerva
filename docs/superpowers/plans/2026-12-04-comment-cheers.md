@@ -840,14 +840,11 @@ assert.match(sendPush, /record\.type === 'comment_cheer' && record\.metadata\?\.
 assert.match(sendPush, /record\.type === 'comment_cheer'\) \{\s*const cheerCopy = buildCommentCheerCopy\(actorName, record\.metadata as CommentCheerMetadata \| undefined\);/);
 assert.match(sendPush, /record\.type === 'mention' \|\| record\.type === 'comment_cheer'\) && record\.reference_id/);
 
-const { getNotificationMessage } = require(path.join(root, 'src/lib/notificationMessages.ts'));
-assert.equal(
-  getNotificationMessage({ type: 'comment_cheer', metadata: { comment_excerpt: 'Save me a seat!' } }),
-  ' cheered your comment: "Save me a seat!"'
-);
-assert.equal(getNotificationMessage({ type: 'comment_cheer', metadata: {} }), ' cheered your comment.');
-
+// The screen words it with the shared copy, like the Friday nudge and the
+// recap, so notificationMessages.ts stays free of imports.
 const notificationsScreen = read('src/screens/NotificationsScreen.tsx');
+assert.match(notificationsScreen, /import \{ getCommentCheerAction \} from '\.\.\/\.\.\/supabase\/functions\/_shared\/commentCheerCopy';/);
+assert.match(notificationsScreen, /\{item\.type === 'comment_cheer' \? ` \$\{getCommentCheerAction\(item\.metadata\)\}` : getNotificationMessage\(item\)\}/);
 assert.match(notificationsScreen, /\| 'comment_cheer';\ntype InviteStatus/);
 assert.match(notificationsScreen, /item\.type === 'cheer' \|\| item\.type === 'comment_cheer'\) return <Beer/);
 assert.match(notificationsScreen, /item\.type === 'mention' \|\| item\.type === 'comment_cheer' \|\| opensBuddyPost/);
@@ -950,18 +947,11 @@ with
     // the user, or holds the comment that was cheered.
 ```
 
-- [ ] **Step 4: Add the in-app text**
+- [ ] **Step 4: Add the metadata fields**
 
-In `src/lib/notificationMessages.ts`:
+`notificationMessages.ts` stays free of imports: `notifications.test.js`, `chugNotifications.test.js`, `fridayNudge.test.js` and `mentions.test.js` load it with loaders that cannot follow a `.ts` import. The words come in Step 5, in the screen.
 
-(a) At the very top of the file, before `export type NotificationMetadata = {`, add:
-
-```ts
-import { getCommentCheerAction } from '../../supabase/functions/_shared/commentCheerCopy';
-
-```
-
-(b) In `NotificationMetadata`, replace
+In `src/lib/notificationMessages.ts`, in `NotificationMetadata`, replace
 
 ```ts
   seen_by?: number | string | null;
@@ -978,22 +968,21 @@ with
 };
 ```
 
-(c) In `getNotificationMessage`, replace
-
-```ts
-  if (item.type === 'comment') return ' commented on your session.';
-```
-
-with
-
-```ts
-  if (item.type === 'comment') return ' commented on your session.';
-  if (item.type === 'comment_cheer') return ` ${getCommentCheerAction(item.metadata)}`;
-```
-
 - [ ] **Step 5: Show and open it in Notifications**
 
 In `src/screens/NotificationsScreen.tsx`:
+
+(0) Below `import { buildFridayNudgeCopy, buildWeeklyRecapCopy } from '../../supabase/functions/_shared/engagementCopy';` add:
+
+```ts
+import { getCommentCheerAction } from '../../supabase/functions/_shared/commentCheerCopy';
+```
+
+Then replace `            {getNotificationMessage(item)}` with:
+
+```tsx
+            {item.type === 'comment_cheer' ? ` ${getCommentCheerAction(item.metadata)}` : getNotificationMessage(item)}
+```
 
 (a) Replace
 
@@ -1038,7 +1027,7 @@ with
 
 - [ ] **Step 6: Run the tests and the type check**
 
-Run: `npm run test:comment-cheers && node scripts/notifications.test.js && npx tsc --noEmit`
+Run: `npm run test:comment-cheers && for t in notifications chugNotifications fridayNudge mentions; do node scripts/$t.test.js; done && npx tsc --noEmit`
 Expected: five `ok` sections and `comment cheers checks passed`, the notifications test passes, and `tsc` prints nothing.
 
 - [ ] **Step 7: Commit**

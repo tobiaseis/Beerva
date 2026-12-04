@@ -10,6 +10,7 @@ import webpush from 'npm:web-push@3.6.7';
 import { createClient } from 'jsr:@supabase/supabase-js@2';
 import { buildFridayNudgeCopy, buildWeeklyRecapCopy } from '../_shared/engagementCopy.ts';
 import { buildMateChallengeCopy, MateChallengeMetadata } from '../_shared/mateChallengeCopy.ts';
+import { buildCommentCheerCopy, CommentCheerMetadata } from '../_shared/commentCheerCopy.ts';
 
 const supabaseUrl = Deno.env.get('SUPABASE_URL')!;
 const supabaseServiceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
@@ -150,7 +151,8 @@ type NotificationRow = {
     | 'mate_challenge_invite'
     | 'mate_challenge_response'
     | 'mate_challenge_cancelled'
-    | 'mate_challenge_result';
+    | 'mate_challenge_result'
+    | 'comment_cheer';
   reference_id: string | null;
   metadata?: {
     pub_name?: string | null;
@@ -176,6 +178,9 @@ type NotificationRow = {
     mates_out?: number | string | null;
     nights_out?: number | string | null;
     seen_by?: number | string | null;
+    comment_id?: string | null;
+    comment_excerpt?: string | null;
+    push?: boolean | null;
   } | null;
 };
 
@@ -221,6 +226,12 @@ Deno.serve(async (req) => {
   record = storedNotification as NotificationRow;
 
   if (record.type === 'official_post' && record.metadata?.push_enabled !== true) {
+    return new Response(JSON.stringify({ sent: 0, reason: 'push disabled' }), { status: 200 });
+  }
+
+  // Only a comment's first cheer pushes; toggle_comment_cheer marks it. The
+  // record was re-read from the database above, so the stored flag decides.
+  if (record.type === 'comment_cheer' && record.metadata?.push !== true) {
     return new Response(JSON.stringify({ sent: 0, reason: 'push disabled' }), { status: 200 });
   }
 
@@ -347,6 +358,10 @@ Deno.serve(async (req) => {
     const recapCopy = buildWeeklyRecapCopy(record.metadata);
     title = recapCopy.title;
     bodyText = recapCopy.body;
+  } else if (record.type === 'comment_cheer') {
+    const cheerCopy = buildCommentCheerCopy(actorName, record.metadata as CommentCheerMetadata | undefined);
+    title = cheerCopy.title;
+    bodyText = cheerCopy.body;
   } else if (record.type.startsWith('mate_challenge_')) {
     const challengeCopy = buildMateChallengeCopy(record.type, actorName, record.metadata as MateChallengeMetadata | undefined);
     title = challengeCopy.title;
@@ -375,8 +390,9 @@ Deno.serve(async (req) => {
     url = `/?mate_challenge=${encodeURIComponent(record.reference_id)}&notificationId=${encodeURIComponent(record.id)}`;
   } else if (record.type === 'weekly_recap' && record.metadata?.week_start) {
     url = `/?recap=${encodeURIComponent(record.metadata.week_start)}&notificationId=${encodeURIComponent(record.id)}`;
-  } else if ((record.type === 'cheer' || record.type === 'comment' || record.type === 'mention') && record.reference_id) {
-    // Deep-link straight to the post that was cheered, commented on, or mentioned the user.
+  } else if ((record.type === 'cheer' || record.type === 'comment' || record.type === 'mention' || record.type === 'comment_cheer') && record.reference_id) {
+    // Deep-link straight to the post that was cheered, commented on, mentioned
+    // the user, or holds the comment that was cheered.
     url = `/?post=${encodeURIComponent(record.reference_id)}&post_type=${encodeURIComponent(postTargetType)}&notificationId=${encodeURIComponent(record.id)}`;
   } else {
     url = `/?notifications=1&notificationId=${encodeURIComponent(record.id)}`;

@@ -99,7 +99,7 @@ The excerpt is cut once, by `toggle_comment_cheer`, and stored in the notificati
   - On your own comment it renders as plain text, not a button.
 - **Comment lists:** `FeedScreen`'s comment sheet and `PostDetailScreen` render `CommentCheersButton` next to the time, using `useCommentCheers`. Both comment kinds are handled.
 - **Notifications:**
-  - `NotificationsScreen` gets the Beer icon for `comment_cheer` and opens the post like `cheer` does. Its text comes from `getNotificationMessage`, which uses `getCommentCheerAction`.
+  - `NotificationsScreen` gets the Beer icon for `comment_cheer` and opens the post like `cheer` does. It words the entry with `getCommentCheerAction`, like the Friday nudge and the recap, so `notificationMessages.ts` stays free of imports (four older tests load it on its own).
   - `notificationMessages` and the type unions gain `comment_cheer`.
   - Native push taps already route `?post=` links.
 

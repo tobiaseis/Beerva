@@ -66,4 +66,23 @@ assert.equal(cheers.getCommentCheerLabel('mads', { count: 1, cheered: true }), "
 assert.equal(cheers.formatCommentCheerCount(2), '2 cheers');
 console.log('ok  button labels say what a tap does and how many cheers there are');
 
+// 5. The push sender pushes only when the database says so, with the shared
+// words and a link to the post. Notifications shows and opens it.
+const sendPush = read('supabase/functions/send-push/index.ts');
+assert.match(sendPush, /import \{ buildCommentCheerCopy, CommentCheerMetadata \} from '\.\.\/_shared\/commentCheerCopy\.ts';/);
+assert.match(sendPush, /\| 'comment_cheer'/);
+assert.match(sendPush, /record\.type === 'comment_cheer' && record\.metadata\?\.push !== true/);
+assert.match(sendPush, /record\.type === 'comment_cheer'\) \{\s*const cheerCopy = buildCommentCheerCopy\(actorName, record\.metadata as CommentCheerMetadata \| undefined\);/);
+assert.match(sendPush, /record\.type === 'mention' \|\| record\.type === 'comment_cheer'\) && record\.reference_id/);
+
+// The screen words it with the shared copy, like the Friday nudge and the
+// recap, so notificationMessages.ts stays free of imports.
+const notificationsScreen = read('src/screens/NotificationsScreen.tsx');
+assert.match(notificationsScreen, /import \{ getCommentCheerAction \} from '\.\.\/\.\.\/supabase\/functions\/_shared\/commentCheerCopy';/);
+assert.match(notificationsScreen, /\{item\.type === 'comment_cheer' \? ` \$\{getCommentCheerAction\(item\.metadata\)\}` : getNotificationMessage\(item\)\}/);
+assert.match(notificationsScreen, /\| 'comment_cheer';\ntype InviteStatus/);
+assert.match(notificationsScreen, /item\.type === 'cheer' \|\| item\.type === 'comment_cheer'\) return <Beer/);
+assert.match(notificationsScreen, /item\.type === 'mention' \|\| item\.type === 'comment_cheer' \|\| opensBuddyPost/);
+console.log('ok  one push per comment, shared words, and Notifications opens the post');
+
 console.log('\ncomment cheers checks passed');

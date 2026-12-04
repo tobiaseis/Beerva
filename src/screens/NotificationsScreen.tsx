@@ -13,6 +13,7 @@ import {
 } from '../lib/notificationMessages';
 import { useNotifications } from '../lib/notificationsContext';
 import { buildFridayNudgeCopy, buildWeeklyRecapCopy } from '../../supabase/functions/_shared/engagementCopy';
+import { getCommentCheerAction } from '../../supabase/functions/_shared/commentCheerCopy';
 import { getNotificationPostTarget, PostTarget } from '../lib/postTargets';
 import { groupNotificationRows, NotificationGroupRow } from '../lib/notificationGroups';
 import { MateChallengeNotificationCard } from '../components/compete/MateChallengeNotificationCard';
@@ -46,7 +47,8 @@ type NotificationType =
   | 'mate_challenge_invite'
   | 'mate_challenge_response'
   | 'mate_challenge_cancelled'
-  | 'mate_challenge_result';
+  | 'mate_challenge_result'
+  | 'comment_cheer';
 type InviteStatus = 'pending' | 'accepted' | 'declined';
 
 type ProfilePreview = {
@@ -403,7 +405,7 @@ export const NotificationsScreen = ({ navigation }: any) => {
   }, [currentUserId]);
 
   const renderIcon = (item: NotificationRow) => {
-    if (item.type === 'cheer') return <Beer color={colors.primary} size={24} />;
+    if (item.type === 'cheer' || item.type === 'comment_cheer') return <Beer color={colors.primary} size={24} />;
     if (item.type === 'hangover_check') return <Coffee color={colors.primary} size={24} />;
     if (item.type === 'comment') return <MessageCircle color={colors.primary} size={24} />;
     if (item.type === 'mention') return <MessageCircle color={colors.primary} size={24} />;
@@ -528,7 +530,7 @@ export const NotificationsScreen = ({ navigation }: any) => {
     const decliningBuddy = Boolean(item.buddy?.id && decliningBuddyIds.has(item.buddy.id));
     const opensBuddyPost = item.type === 'drinking_buddy_added'
       && item.session?.status === 'published';
-    const postTarget = (item.type === 'cheer' || item.type === 'comment' || item.type === 'mention' || opensBuddyPost)
+    const postTarget = (item.type === 'cheer' || item.type === 'comment' || item.type === 'mention' || item.type === 'comment_cheer' || opensBuddyPost)
       ? getNotificationPostTarget(item)
       : null;
     const opensPost = Boolean(postTarget);
@@ -579,7 +581,7 @@ export const NotificationsScreen = ({ navigation }: any) => {
         <ContentWrapper style={styles.content} {...contentWrapperProps}>
           <Text style={styles.message}>
             <Text style={styles.username}>{item.profiles?.username || 'Someone'}</Text>
-            {getNotificationMessage(item)}
+            {item.type === 'comment_cheer' ? ` ${getCommentCheerAction(item.metadata)}` : getNotificationMessage(item)}
           </Text>
           <Text style={styles.time}>{getTimeAgo(item.created_at)}</Text>
 
