@@ -706,7 +706,12 @@ export const PostDetailScreen = () => {
 
     return (
       <View style={styles.commentRow}>
-        <TouchableOpacity onPress={() => openProfile(userId)} activeOpacity={0.75}>
+        <TouchableOpacity
+          onPress={() => openProfile(userId)}
+          activeOpacity={0.75}
+          accessibilityRole="button"
+          accessibilityLabel={`Open ${profile?.username || 'Someone'}'s profile`}
+        >
           <CachedImage
             uri={profile?.avatar_url}
             fallbackUri={`https://i.pravatar.cc/150?u=${userId}`}

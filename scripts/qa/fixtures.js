@@ -108,6 +108,14 @@ const detailRow = (row) => ({
   author_current_streak: row.user_id === MADS ? 3 : 0,
 });
 
+// Comments on mads's night as the post page loads them: sofie's (the one the
+// feed shows too) and tobi's own. sofie's has two cheers, none from tobi.
+const madsNightComments = [
+  { id: `${feedSessions[0].id}-c1`, session_id: feedSessions[0].id, user_id: SOFIE, body: 'Save me a seat!', created_at: minutesAgo(30), updated_at: null },
+  { id: `${feedSessions[0].id}-c2`, session_id: feedSessions[0].id, user_id: ME, body: 'On my way 🍻', created_at: minutesAgo(25), updated_at: null },
+];
+const commentCheers = { [madsNightComments[0].id]: { count: 2, cheered: false } };
+
 const challenge = {
   id: '99999999-0000-4000-8000-000000000001',
   slug: 'julefrokost-season-2026',
@@ -239,6 +247,9 @@ const rpc = {
   get_mate_challenge: (body) => mateDetails[body?.target_challenge_id] || null,
   get_mate_challenge_feed: (body) => (Number(body?.page_offset || 0) === 0 ? mateFeed : []),
   get_mate_challenge_wins: () => 2,
+  get_comment_cheers: (body) => (body?.comment_ids || [])
+    .filter((id) => commentCheers[id])
+    .map((id) => ({ comment_id: id, cheers_count: commentCheers[id].count, has_cheered: commentCheers[id].cheered })),
   create_mate_challenge: () => MATE.NEW,
   rematch_mate_challenge: () => MATE.NEW,
   respond_to_mate_challenge: (body) => body?.response || 'in',
@@ -279,6 +290,7 @@ const tables = {
     return userId ? feedSessions.filter((row) => row.user_id === userId) : [];
   },
   notifications: () => notifications,
+  session_comments: (params) => madsNightComments.filter((row) => params.get('session_id') === `eq.${row.session_id}`),
   mate_challenge_members: () => [{ challenge_id: MATE.INVITE, user_id: ME, status: 'invited' }],
   pub_crawls: (params) => (params.get('status') === 'eq.published' && Number((params.get('offset') || '0')) === 0 ? [crawl] : []),
   session_beers: (params) => {
@@ -291,4 +303,4 @@ const tables = {
   pubs: (params) => ((params.get('id') || '').includes('pub-bodega') ? [{ id: 'pub-bodega', name: 'Bodega', city: 'Aalborg', address: null, latitude: 57.05, longitude: 9.92, place_category: 'pub', use_count: 3 }] : []),
 };
 
-module.exports = { ME, MADS, profiles, feedSessions, challenge, rpc, tables, activeSession, activeSessionBeers, LIVE_SESSION_ID, MATE };
+module.exports = { ME, MADS, profiles, feedSessions, challenge, rpc, tables, activeSession, activeSessionBeers, LIVE_SESSION_ID, MATE, commentCheers };

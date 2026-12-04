@@ -8,7 +8,7 @@
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
-const { ME, MADS, profiles, feedSessions, challenge, rpc, tables, activeSession, activeSessionBeers, LIVE_SESSION_ID, MATE } = require('./fixtures');
+const { ME, MADS, profiles, feedSessions, challenge, rpc, tables, activeSession, activeSessionBeers, LIVE_SESSION_ID, MATE, commentCheers } = require('./fixtures');
 const { acceptRealtime } = require('./fakeRealtime');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -41,6 +41,9 @@ const boundaryErrors = [];
 const openContext = async (browser, { activeSessionStartedAt = null, isAdmin = false, fixedTime = null, crawl = false } = {}) => {
   const mutations = [];
   const written = new Map();
+  // Comment cheers change per browser, so a second tap takes the cheer back
+  // like the real server does.
+  const commentCheerState = new Map(Object.entries(commentCheers).map(([id, state]) => [id, { ...state }]));
   const realtimeJoins = [];
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
   await context.addInitScript(([key, value, userId]) => {
@@ -73,6 +76,18 @@ const openContext = async (browser, { activeSessionStartedAt = null, isAdmin = f
       if (name === 'convert_session_to_pub_crawl') {
         mutations.push({ method: 'RPC', table: name, body });
         return reply(crawlRow(new Date().toISOString()));
+      }
+      if (name === 'get_comment_cheers') {
+        return reply((body?.comment_ids || [])
+          .filter((id) => commentCheerState.has(id))
+          .map((id) => ({ comment_id: id, cheers_count: commentCheerState.get(id).count, has_cheered: commentCheerState.get(id).cheered })));
+      }
+      if (name === 'toggle_comment_cheer') {
+        mutations.push({ method: 'RPC', table: name, body });
+        const current = commentCheerState.get(body?.target_comment_id) || { count: 0, cheered: false };
+        const next = { count: current.count + (current.cheered ? -1 : 1), cheered: !current.cheered };
+        commentCheerState.set(body?.target_comment_id, next);
+        return reply({ cheered: next.cheered, cheers_count: next.count });
       }
       return reply(rpc[name] ? rpc[name](body) : []);
     }
@@ -768,6 +783,49 @@ const waitForMutation = async (mutations, table) => {
       await preview.getByText('Julefrokost night', { exact: true }).waitFor({ timeout: 10000 });
       assert.ok(await preview.locator('img').count() > 0, 'the preview shows the cropped photo');
       ok('admins crop an official post photo to 4:5 and see the post as the feed will show it');
+      assert.deepEqual(errors, []);
+      await context.close();
+    }
+
+    // 38. Cheering comments, on the post page and in the feed's comment
+    // sheet. A second tap takes the cheer back; your own comment has no button.
+    {
+      const { context, page, errors, mutations, dialogs } = await openContext(browser);
+      const sofieCommentId = `${feedSessions[0].id}-c1`;
+      await page.goto(`${base}/posts/session/${feedSessions[0].id}`);
+      const cheer = page.getByRole('button', { name: "Cheer sofie's comment, 2 cheers" });
+      await cheer.waitFor({ timeout: 20000 });
+      await page.getByText('On my way 🍻', { exact: true }).waitFor({ timeout: 5000 });
+      assert.equal(await page.getByRole('button', { name: /tobi's comment/ }).count(), 0, 'your own comment has no cheer button');
+      assert.equal(await cheer.getAttribute('aria-pressed'), 'false');
+      // The button changes at once; each save is awaited so the next tap is
+      // not dropped as a double tap and the recorded calls are complete.
+      const saved = () => page.waitForResponse((response) => response.url().includes('/rpc/toggle_comment_cheer'));
+      let save = saved();
+      await cheer.click();
+      await save;
+      const takeBack = page.getByRole('button', { name: "Take back cheers on sofie's comment, 3 cheers" });
+      await takeBack.waitFor({ timeout: 5000 });
+      assert.equal(await takeBack.getAttribute('aria-pressed'), 'true');
+      save = saved();
+      await takeBack.click();
+      await save;
+      await page.getByRole('button', { name: "Cheer sofie's comment, 2 cheers" }).waitFor({ timeout: 5000 });
+      assert.deepEqual(
+        mutations.filter((mutation) => mutation.table === 'toggle_comment_cheer').map((mutation) => mutation.body),
+        [
+          { comment_kind: 'session', target_comment_id: sofieCommentId },
+          { comment_kind: 'session', target_comment_id: sofieCommentId },
+        ]
+      );
+      ok("on the post page, a mate's comment is cheered and the cheer taken back; your own has no button");
+
+      await page.goto(`${base}/`);
+      await page.getByRole('button', { name: "Open comments for mads's session" }).click({ timeout: 20000 });
+      await page.getByRole('button', { name: "Cheer sofie's comment, 2 cheers" }).click({ timeout: 10000 });
+      await page.getByRole('button', { name: "Take back cheers on sofie's comment, 3 cheers" }).waitFor({ timeout: 5000 });
+      ok("in the feed's comment sheet, a comment is cheered the same way");
+      assert.deepEqual(dialogs, [], 'no error pop-up');
       assert.deepEqual(errors, []);
       await context.close();
     }

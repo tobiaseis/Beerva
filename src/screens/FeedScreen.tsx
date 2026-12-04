@@ -2047,6 +2047,8 @@ export const FeedScreen = ({ route }: any) => {
                           openProfile(item.user_id);
                         }}
                         activeOpacity={0.75}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Open ${item.profiles?.username || 'Someone'}'s profile`}
                       >
                         <CachedImage
                           uri={item.profiles?.avatar_url}

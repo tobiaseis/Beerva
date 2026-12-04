@@ -1632,11 +1632,18 @@ with
       await page.getByText('On my way 🍻', { exact: true }).waitFor({ timeout: 5000 });
       assert.equal(await page.getByRole('button', { name: /tobi's comment/ }).count(), 0, 'your own comment has no cheer button');
       assert.equal(await cheer.getAttribute('aria-pressed'), 'false');
+      // The button changes at once; each save is awaited so the next tap is
+      // not dropped as a double tap and the recorded calls are complete.
+      const saved = () => page.waitForResponse((response) => response.url().includes('/rpc/toggle_comment_cheer'));
+      let save = saved();
       await cheer.click();
+      await save;
       const takeBack = page.getByRole('button', { name: "Take back cheers on sofie's comment, 3 cheers" });
       await takeBack.waitFor({ timeout: 5000 });
       assert.equal(await takeBack.getAttribute('aria-pressed'), 'true');
+      save = saved();
       await takeBack.click();
+      await save;
       await page.getByRole('button', { name: "Cheer sofie's comment, 2 cheers" }).waitFor({ timeout: 5000 });
       assert.deepEqual(
         mutations.filter((mutation) => mutation.table === 'toggle_comment_cheer').map((mutation) => mutation.body),
@@ -1672,6 +1679,8 @@ Run: `node scripts/qa/auditScreens.js --strict`
 Expected: it exits 0 with no findings, including on `post-detail`, which now shows sofie's comment with a cheer button and tobi's own comment without one.
 
 If it reports a target under 44 px for "Cheer sofie's comment", check that `minHeight: 44` and `minWidth: 44` survive in the rendered button.
+
+Done in execution: with comments now on the post page, the audit found the comment avatars (which open the profile) had no name. That bug was older than this feature. Both lists' avatar buttons now say "Open sofie's profile".
 
 - [ ] **Step 5: Commit**
 
