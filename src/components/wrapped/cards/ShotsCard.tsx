@@ -1,7 +1,7 @@
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { formatCount } from '../../../lib/wrapped';
+import { formatCount, getShotsLine } from '../../../lib/wrapped';
 import { BottleCap } from '../BottleCap';
 import { CardShell, PushDown, WrappedCardProps } from '../CardShell';
 import { Enter } from '../motion';
@@ -14,7 +14,6 @@ export const ShotsCard = ({ wrapped }: WrappedCardProps) => {
   const { width, sizes } = useWrappedCard();
   const shots = wrapped.shots;
   if (!shots) return null;
-  const total = shots.jagerbombs + shots.sambucas;
   return (
     <CardShell kind="shots">
       <Enter>
@@ -37,7 +36,7 @@ export const ShotsCard = ({ wrapped }: WrappedCardProps) => {
       </View>
       <PushDown>
         <Enter delay={800}>
-          <Body>{`${formatCount(total)} in all. Some nights needed a push.`}</Body>
+          <Body>{getShotsLine(shots)}</Body>
         </Enter>
       </PushDown>
     </CardShell>

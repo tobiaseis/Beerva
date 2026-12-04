@@ -111,7 +111,7 @@ const main = async () => {
     mapWrapped, getWrappedCards, isWrappedOpen, getWrappedCutoff, isSameCutoff,
     formatCount, formatTenth, formatPints, getLitres, getKegLine, getRankLine, plural,
     formatWrappedDay, formatWrappedRange, formatClock, getFirstBeerTimes, getFirstBeerLine,
-    getSplitHeadline, getPeakMonth, getHangoverLine, getPersonalityProof, PERSONALITY_NAMES, MONTH_NAMES,
+    getSplitHeadline, getPeakMonth, getHangoverLine, getShotsLine, getPersonalityProof, PERSONALITY_NAMES, MONTH_NAMES,
     getUpdateLine, formatPubRoute,
   } = wrappedLib;
 
@@ -233,13 +233,20 @@ const main = async () => {
   tied[2].nights = 2;
   assert.equal(getPeakMonth(tied).month, 3, 'then to the earlier month');
   assert.deepEqual(getHangoverLine(wrapped.hangovers), { word: 'Haunted', worstDay: 'Sat 25 Jul', worstLine: 'You gave it a 9, which Beerva calls Pray.' });
+  assert.equal(getShotsLine({ jagerbombs: 14, sambucas: 10 }), '24 in all. Some nights needed a push.');
+  assert.equal(getShotsLine({ jagerbombs: 9, sambucas: 12 }), 'Under ten Jägerbombs. Less Jägermeister, more Yogameister.');
+  assert.equal(getShotsLine({ jagerbombs: 0, sambucas: 12 }), 'Not one Jägerbomb. Less Jägermeister, more Yogameister.');
+  assert.equal(getShotsLine({ jagerbombs: 30, sambucas: 3 }), "Under ten sambucas. Less sambuca, more sambu-can't.");
+  assert.equal(getShotsLine({ jagerbombs: 30, sambucas: 0 }), "Not one sambuca. Less sambuca, more sambu-can't.");
+  assert.equal(getShotsLine({ jagerbombs: 9, sambucas: 4 }), "Under ten of each. Part Yogameister, part sambu-can't.");
+  assert.equal(getShotsLine({ jagerbombs: 1, sambucas: 0 }), "Under ten of each. Part Yogameister, part sambu-can't.");
   assert.equal(getUpdateLine(wrapped), 'Counted up to Mon 14 Dec. It updates every Monday.');
   assert.equal(getUpdateLine({ isFinal: true, cutoff: '2027-01-01T05:00:00+00:00' }), 'The whole of 2026, start to finish.');
   assert.equal(formatPubRoute(['Bodega']), 'At Bodega.');
   assert.equal(formatPubRoute(['Bodega', 'Kroen']), 'Bodega, then Kroen.');
   assert.equal(formatPubRoute(['Bodega', 'Kroen', 'Næste Bar']), 'Bodega, Kroen, then Næste Bar.');
   assert.equal(formatPubRoute([]), '');
-  console.log('ok   card copy: split headline, peak month ties, hangover words, update line, pub route');
+  console.log('ok   card copy: split headline, peak month ties, hangover words, shots, update line, pub route');
 
   // Personality proof lines.
   const proof = (type, extra = {}) => getPersonalityProof({ ...wrapped.personality, type, ...extra });

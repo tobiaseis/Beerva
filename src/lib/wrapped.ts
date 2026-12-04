@@ -432,6 +432,21 @@ export const getHangoverLine = (hangovers: NonNullable<Wrapped['hangovers']>) =>
   worstLine: `You gave it a ${hangovers.worstScore}, which Beerva calls ${getHangoverLabel(hangovers.worstScore)}.`,
 });
 
+// The line under the shots card. Under ten of a shot earns a teasing nickname.
+const SHOTS_TEASE_BELOW = 10;
+export const getShotsLine = (shots: NonNullable<Wrapped['shots']>) => {
+  const fewJager = shots.jagerbombs < SHOTS_TEASE_BELOW;
+  const fewSambuca = shots.sambucas < SHOTS_TEASE_BELOW;
+  if (fewJager && fewSambuca) return "Under ten of each. Part Yogameister, part sambu-can't.";
+  if (fewJager) {
+    return `${shots.jagerbombs === 0 ? 'Not one Jägerbomb' : 'Under ten Jägerbombs'}. Less Jägermeister, more Yogameister.`;
+  }
+  if (fewSambuca) {
+    return `${shots.sambucas === 0 ? 'Not one sambuca' : 'Under ten sambucas'}. Less sambuca, more sambu-can't.`;
+  }
+  return `${formatCount(shots.jagerbombs + shots.sambucas)} in all. Some nights needed a push.`;
+};
+
 export const PERSONALITY_NAMES: Record<WrappedPersonalityType, string> = {
   loyalist: 'The Loyalist',
   explorer: 'The Explorer',
