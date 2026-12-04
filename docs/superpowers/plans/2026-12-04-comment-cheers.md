@@ -1715,10 +1715,12 @@ Then run the rules-of-hooks lint over the changed files. It uses the scratchpad 
 
 ```bash
 SCRATCH=/tmp/claude-0/-home-user-Beerva/3e57c68b-5628-5b66-b46d-d9fb0d760e28/scratchpad
-cd "$SCRATCH/lint" && ./node_modules/.bin/eslint -c eslint.config.mjs --no-config-lookup --no-inline-config \
-  /home/user/Beerva/src/screens/PostDetailScreen.tsx /home/user/Beerva/src/screens/FeedScreen.tsx \
-  /home/user/Beerva/src/lib/useCommentCheers.ts /home/user/Beerva/src/components/CommentCheersButton.tsx
-cd /home/user/Beerva
+# ESLint ignores files outside the config's folder, so lint copies there.
+rm -rf "$SCRATCH/lint/cc" && mkdir -p "$SCRATCH/lint/cc"
+cp src/screens/PostDetailScreen.tsx src/screens/FeedScreen.tsx src/screens/NotificationsScreen.tsx \
+  src/lib/useCommentCheers.ts src/components/CommentCheersButton.tsx "$SCRATCH/lint/cc/"
+(cd "$SCRATCH/lint" && ./node_modules/.bin/eslint -c eslint.config.mjs --no-config-lookup --no-inline-config cc/)
+rm -rf "$SCRATCH/lint/cc"
 ```
 
 Expected: no errors. If the scratchpad was cleared, recreate it: `npm i --no-save eslint@9 @typescript-eslint/parser@8 eslint-plugin-react-hooks@5` in an empty folder, with the config above.
