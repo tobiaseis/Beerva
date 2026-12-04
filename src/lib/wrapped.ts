@@ -432,6 +432,23 @@ export const getHangoverLine = (hangovers: NonNullable<Wrapped['hangovers']>) =>
   worstLine: `You gave it a ${hangovers.worstScore}, which Beerva calls ${getHangoverLabel(hangovers.worstScore)}.`,
 });
 
+// The line under the shots card. Under ten Jägerbombs is a Yogameister, ten to
+// twenty is in training, and over twenty earns the title. Under ten sambucas
+// adds a sambu-can't.
+const SHOTS_TEASE_BELOW = 10;
+const JAGERMEISTER_ABOVE = 20;
+export const getShotsLine = (shots: NonNullable<Wrapped['shots']>) => {
+  const fewSambuca = shots.sambucas < SHOTS_TEASE_BELOW;
+  if (shots.jagerbombs < SHOTS_TEASE_BELOW) {
+    if (fewSambuca) return "Under ten of each. Part Yogameister, part sambu-can't.";
+    return `${shots.jagerbombs === 0 ? 'Not one Jägerbomb' : 'Under ten Jägerbombs'}. Less Jägermeister, more Yogameister.`;
+  }
+  const jager = shots.jagerbombs > JAGERMEISTER_ABOVE
+    ? `Over ${JAGERMEISTER_ABOVE} Jägerbombs. A real JÄGERMEISTER, bombing away with more bombs than Baghdad.`
+    : 'Jägermeister in training. Enough bombs for a few warning shots, not a full invasion.';
+  return fewSambuca ? `${jager} Sambuca, though? Sambu-can't.` : jager;
+};
+
 export const PERSONALITY_NAMES: Record<WrappedPersonalityType, string> = {
   loyalist: 'The Loyalist',
   explorer: 'The Explorer',
