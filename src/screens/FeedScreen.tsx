@@ -1525,10 +1525,26 @@ export const FeedScreen = ({ route }: any) => {
     });
   }, [currentUserId]);
 
-  // One card at a time above the feed: your week, a streak at risk, or the
-  // challenge you're in (see pickHomeContextCard for the order).
+  // One card at a time above the feed: your Wrapped, your week, a streak at
+  // risk, or the challenge you're in (see pickHomeContextCard for the order).
   const renderHomeContextCard = useCallback(() => {
     if (!homeCard) return null;
+
+    if (homeCard.kind === 'wrapped') {
+      return (
+        <HomeContextCard
+          kind="wrapped"
+          title="Your 2026 Wrapped is here"
+          body="Your year in pints, pubs and hangovers. Tap to play."
+          accessibilityLabel="Open your 2026 Wrapped"
+          onPress={() => {
+            dismissHomeCard(homeCard.key);
+            navigation.navigate('Wrapped');
+          }}
+          onDismiss={() => dismissHomeCard(homeCard.key)}
+        />
+      );
+    }
 
     if (homeCard.kind === 'recap') {
       return (

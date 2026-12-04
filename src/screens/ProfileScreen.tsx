@@ -9,6 +9,7 @@ import { showAlert } from '../lib/dialogs';
 import { deletePublicImageUrl, SelectedImage, uploadImageToBucket } from '../lib/imageUpload';
 import { ProfileStatsPanel } from '../components/ProfileStatsPanel';
 import { ThisWeekReceipt } from '../components/me/ThisWeekReceipt';
+import { WrappedProfileRow } from '../components/me/WrappedProfileRow';
 import { fetchChallengeAwards } from '../lib/challengeAwardsApi';
 import { emptyStats, getVolumeMl, ProfileSessionStatsRow, Stats, TopPubVisit, TrophyDefinition } from '../lib/profileStats';
 import { fetchPintTimeline, fetchProfileStats, fetchTopPubVisits, PintTimelinePoint } from '../lib/profileStatsApi';
@@ -466,6 +467,8 @@ export const ProfileScreen = ({ route }: any) => {
           </TouchableOpacity>
         </View>
       </View>
+
+      <WrappedProfileRow onOpen={() => navigation.navigate('Wrapped')} />
 
       <ThisWeekReceipt onOpen={() => navigation.navigate('WeeklyRecap')} />
 

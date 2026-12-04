@@ -47,7 +47,7 @@ Comments live in two tables, `session_comments` and `pub_crawl_comments`. Full c
   - Each has primary key `(comment_id, user_id)` and an index on `user_id`.
 - **Row-level security:** both tables are readable by signed-in users and have no write policies. All writes go through the function below.
 - **Push marker:** `session_comments` and `pub_crawl_comments` each gain a nullable `cheer_push_sent_at timestamptz`.
-- **Notification type:** `notifications_type_check` gains `comment_cheer`.
+- **Notification type:** `notifications_type_check` gains `comment_cheer`. The list keeps every older type, including `wrapped` from the Wrapped launch migration that runs before this one.
 - **`toggle_comment_cheer(comment_kind text, target_comment_id uuid) returns jsonb`** (security definer). The id is named `target_comment_id` so it cannot be confused with the cheer tables' `comment_id` column:
   - `comment_kind` is `'session'` or `'pub_crawl'`. Anything else raises "Unknown comment kind".
   - It raises:

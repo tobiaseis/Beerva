@@ -4,8 +4,9 @@ import { getChallengeLaunchParamsFromSearch } from './challengeLaunchParams';
 import { getMateChallengeLaunchParamsFromSearch } from './mateChallengeLaunchParams';
 import { getPostLaunchParamsFromSearch } from './postTargets';
 import { getRecapLaunchParamsFromSearch } from './recapLaunchParams';
+import { getWrappedLaunchParamsFromSearch } from './wrappedLaunchParams';
 
-// Supported push launch markers: notifications=1, post_type, hangover=1, chug_verification=1, challenge=, mate_challenge=.
+// Supported push launch markers: notifications=1, post_type, hangover=1, chug_verification=1, challenge=, mate_challenge=, recap=, wrapped=2026.
 export type NativeNotificationTarget =
   | { kind: 'notifications'; notificationId?: string | null }
   | { kind: 'record' }
@@ -15,6 +16,7 @@ export type NativeNotificationTarget =
   | { kind: 'adminTools'; initialSegment: 'submissions'; notificationId?: string | null }
   | { kind: 'challenge'; challengeSlug: string; notificationId?: string | null }
   | { kind: 'recap'; weekStart: string; notificationId?: string | null }
+  | { kind: 'wrapped'; notificationId?: string | null }
   | { kind: 'mateChallenge'; challengeId: string; notificationId?: string | null };
 
 const getSearchFromUrl = (url: string) => {
@@ -36,6 +38,11 @@ export const getNativeNotificationTargetFromUrl = (url?: string | null): NativeN
   if (!url) return null;
   const search = getSearchFromUrl(url);
   const params = new URLSearchParams(search);
+
+  const wrapped = getWrappedLaunchParamsFromSearch(search);
+  if (wrapped) {
+    return { kind: 'wrapped', notificationId: wrapped.notificationId };
+  }
 
   const recap = getRecapLaunchParamsFromSearch(search);
   if (recap) {

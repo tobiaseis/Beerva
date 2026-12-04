@@ -97,6 +97,7 @@ begin
       'mate_challenge_response',
       'mate_challenge_cancelled',
       'mate_challenge_result',
+      'wrapped',
       'comment_cheer'
     ));
 end;

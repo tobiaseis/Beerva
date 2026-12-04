@@ -17,7 +17,7 @@ const navigator = sources['src/navigation/RootNavigator.tsx'];
 
 // 1. Every stack screen is registered and reachable from somewhere else.
 const stackScreens = [...navigator.matchAll(/<Stack\.Screen name="(\w+)" component=\{(\w+)\}/g)].map((match) => ({ name: match[1], component: match[2] }));
-const expectedStack = ['MainTabs', 'UserProfile', 'PubLegendDetail', 'ChallengeDetail', 'Notifications', 'PostDetail', 'EditSession', 'HangoverRating', 'ChugVerification', 'FakeBeer', 'AdminTools', 'Settings', 'WeeklyRecap', 'MateChallenge', 'NewMateChallenge'];
+const expectedStack = ['MainTabs', 'UserProfile', 'PubLegendDetail', 'ChallengeDetail', 'Notifications', 'PostDetail', 'EditSession', 'HangoverRating', 'ChugVerification', 'FakeBeer', 'AdminTools', 'Settings', 'WeeklyRecap', 'MateChallenge', 'NewMateChallenge', 'Wrapped'];
 assert.deepEqual(stackScreens.map((screen) => screen.name).sort(), [...expectedStack].sort(), 'no stack screen was added or dropped without updating this guard');
 stackScreens.filter((screen) => screen.name !== 'MainTabs').forEach((screen) => {
   const entryPoints = Object.entries(sources)
@@ -92,6 +92,11 @@ const features = [
   ['Me: stats and trophies', 'src/screens/ProfileScreen.tsx', /<ProfileStatsPanel/],
   ['Me: weekly streak', 'src/screens/ProfileScreen.tsx', /<WeeklyStreakBadge/],
   ['Me: your week (recap)', 'src/screens/ProfileScreen.tsx', /navigation\.navigate\('WeeklyRecap'\)/],
+  ['Admin: preview Wrapped before launch', 'src/screens/AdminToolsScreen.tsx', /navigation\.navigate\('Wrapped'\)/],
+  ['Home: your Wrapped card', 'src/screens/FeedScreen.tsx', /navigation\.navigate\('Wrapped'\)/],
+  ['Me: your Wrapped row', 'src/screens/ProfileScreen.tsx', /<WrappedProfileRow onOpen=\{\(\) => navigation\.navigate\('Wrapped'\)\}/],
+  ['Notifications: Wrapped launch', 'src/screens/NotificationsScreen.tsx', /navigation\.navigate\('Wrapped', \{ notificationId \}\)/],
+  ['Wrapped: share image', 'src/screens/WrappedScreen.tsx', /shareWrappedImage\(posterRef\)/],
   ['Me: this week receipt', 'src/components/me/ThisWeekReceipt.tsx', /fetchWeeklyRecap\(null\)/],
   ['Me: highlights open their details', 'src/components/ProfileStatsPanel.tsx', /setInsightModal\('best-session'\)[\s\S]*setInsightModal\('longest-streak'\)[\s\S]*setPubsModalVisible\(true\)/],
   ['Me: all-time totals open their details', 'src/components/ProfileStatsPanel.tsx', /setPintsModalVisible\(true\)[\s\S]*setUnitsModalVisible\(true\)/],

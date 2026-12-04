@@ -17,7 +17,7 @@ import {
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import * as ImagePicker from 'expo-image-picker';
-import { Archive, ArrowLeft, Beer, Camera, Check, ChevronDown, Edit3, ImagePlus, Megaphone, Plus, RotateCcw, Search, ShieldCheck, Trophy, X } from 'lucide-react-native';
+import { Archive, ArrowLeft, Beer, Camera, Check, ChevronDown, Edit3, ImagePlus, Megaphone, PartyPopper, Plus, RotateCcw, Search, ShieldCheck, Trophy, X } from 'lucide-react-native';
 
 import { AppButton } from '../components/AppButton';
 import {
@@ -940,7 +940,15 @@ export const AdminToolsScreen = ({ navigation, route }: any) => {
           <Text style={styles.screenTitle}>Admin tools</Text>
           <Text style={styles.screenSubtitle}>Official Beerva content</Text>
         </View>
-        <View style={styles.iconButtonPlaceholder} />
+        {/* Admins can open Wrapped before launch: get_wrapped answers them early. */}
+        <TouchableOpacity
+          style={styles.iconButton}
+          onPress={() => navigation.navigate('Wrapped')}
+          accessibilityRole="button"
+          accessibilityLabel="Preview Beerva Wrapped"
+        >
+          <PartyPopper color={colors.text} size={20} />
+        </TouchableOpacity>
       </View>
 
       <View style={styles.segmentSelectorWrap}>
@@ -1526,10 +1534,6 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.borderSoft,
-  },
-  iconButtonPlaceholder: {
-    width: 38,
-    height: 38,
   },
   titleBlock: {
     flex: 1,

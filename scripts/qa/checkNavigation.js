@@ -8,7 +8,7 @@
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
-const { ME, MADS, profiles, feedSessions, challenge, rpc, tables, activeSession, activeSessionBeers, LIVE_SESSION_ID, MATE, commentCheers } = require('./fixtures');
+const { ME, MADS, profiles, feedSessions, challenge, rpc, tables, activeSession, activeSessionBeers, LIVE_SESSION_ID, MATE, commentCheers, wrappedRow } = require('./fixtures');
 const { acceptRealtime } = require('./fakeRealtime');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -38,14 +38,14 @@ const crawlRow = (startedAt) => ({ id: CRAWL_LIVE_ID, user_id: ME, status: 'acti
 
 const boundaryErrors = [];
 
-const openContext = async (browser, { activeSessionStartedAt = null, isAdmin = false, fixedTime = null, crawl = false } = {}) => {
+const openContext = async (browser, { activeSessionStartedAt = null, isAdmin = false, fixedTime = null, crawl = false, rpcOverrides = {}, reducedMotion = false } = {}) => {
   const mutations = [];
   const written = new Map();
   // Comment cheers change per browser, so a second tap takes the cheer back
   // like the real server does.
   const commentCheerState = new Map(Object.entries(commentCheers).map(([id, state]) => [id, { ...state }]));
   const realtimeJoins = [];
-  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block', reducedMotion: reducedMotion ? 'reduce' : 'no-preference' });
   await context.addInitScript(([key, value, userId]) => {
     window.localStorage.setItem(key, value);
     window.localStorage.setItem(`beerva.pushReminder.seen.${userId}`, '1');
@@ -89,7 +89,8 @@ const openContext = async (browser, { activeSessionStartedAt = null, isAdmin = f
         commentCheerState.set(body?.target_comment_id, next);
         return reply({ cheered: next.cheered, cheers_count: next.count });
       }
-      return reply(rpc[name] ? rpc[name](body) : []);
+      const handler = rpcOverrides[name] || rpc[name];
+      return reply(handler ? handler(body) : []);
     }
     const table = url.pathname.slice('/rest/v1/'.length);
     if (table === 'sessions' && url.searchParams.get('status') === 'eq.active') {
@@ -787,7 +788,157 @@ const waitForMutation = async (mutations, table) => {
       await context.close();
     }
 
-    // 38. Cheering comments, on the post page and in the feed's comment
+    // 38. Wrapped: the story player taps, holds, pauses and remembers the week.
+    {
+      const { context, page, errors } = await openContext(browser, { fixedTime: '2026-12-16T19:00:00Z' });
+      let calls = 0;
+      await page.route('**/rest/v1/rpc/get_wrapped', (route) => {
+        calls += 1;
+        return route.fallback();
+      });
+      await page.goto(`${base}/wrapped`);
+      await page.getByText('Tap to start', { exact: true }).waitFor({ timeout: 20000 });
+      const next = page.getByRole('button', { name: 'Next card' });
+      const previous = page.getByRole('button', { name: 'Previous card' });
+      await next.click();
+      await page.getByText('You went out', { exact: true }).waitFor({ timeout: 5000 });
+      await page.getByText('Counted up to Mon 14 Dec. It updates every Monday.', { exact: true }).waitFor({ timeout: 5000 });
+      await previous.click();
+      await page.getByText('Tap to start', { exact: true }).waitFor({ timeout: 5000 });
+      ok('Wrapped opens at /wrapped, taps right to go on and left to go back');
+
+      // The intro card moves on by itself after 7 seconds.
+      await next.click();
+      await page.getByText('You went out', { exact: true }).waitFor({ timeout: 5000 });
+      await page.getByText('You drank', { exact: true }).waitFor({ timeout: 9000 });
+      ok('a card moves on by itself after 7 seconds');
+
+      // Pausing keeps the card past its 7 seconds; the button says Play.
+      await page.getByRole('button', { name: 'Pause' }).click();
+      await page.getByRole('button', { name: 'Play' }).waitFor({ timeout: 2000 });
+      await page.waitForTimeout(8000);
+      assert.ok(await page.getByText('You drank', { exact: true }).isVisible(), 'a paused card stays');
+      await page.getByRole('button', { name: 'Play' }).click();
+      await page.getByRole('button', { name: 'Pause' }).waitFor({ timeout: 2000 });
+      ok('Pause holds the card and the button turns into Play');
+
+      // Holding the right side pauses as well.
+      await next.click();
+      await page.getByText('You drank more pints than', { exact: true }).waitFor({ timeout: 5000 });
+      const box = await next.boundingBox();
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await page.mouse.down();
+      await page.waitForTimeout(8000);
+      assert.ok(await page.getByText('You drank more pints than', { exact: true }).isVisible(), 'holding keeps the card');
+      await page.mouse.up();
+      ok('holding a card pauses it');
+
+      // The week's copy is saved: a reload shows it without a second fetch.
+      assert.equal(calls, 1, 'one get_wrapped call');
+      const saved = await page.evaluate((key) => window.localStorage.getItem(key), `beerva.wrapped.2026.${ME}`);
+      assert.ok(saved && JSON.parse(saved).cutoff === wrappedRow.cutoff, 'the Wrapped is saved with its cutoff');
+      await page.reload();
+      await page.getByText('Tap to start', { exact: true }).waitFor({ timeout: 20000 });
+      assert.equal(calls, 1, 'the saved copy is used for the rest of the week');
+      ok('the Wrapped is fetched once a week and saved on the device');
+
+      await page.getByRole('button', { name: 'Close Wrapped' }).click();
+      await page.getByRole('tab', { name: /^Home/ }).waitFor({ timeout: 10000 });
+      ok('Close leaves Wrapped');
+      assert.deepEqual(errors, []);
+      await context.close();
+    }
+
+    // 39. Wrapped with reduced motion: final numbers at once and no auto-advance.
+    {
+      const { context, page, errors } = await openContext(browser, { fixedTime: '2026-12-16T19:00:00Z', reducedMotion: true });
+      await page.goto(`${base}/wrapped`);
+      await page.getByText('Tap to start', { exact: true }).waitFor({ timeout: 20000 });
+      assert.equal(await page.getByRole('button', { name: 'Pause' }).count(), 0, 'nothing to pause');
+      await page.waitForTimeout(8000);
+      assert.ok(await page.getByText('Tap to start', { exact: true }).isVisible(), 'the intro waits for a tap');
+      await page.getByRole('button', { name: 'Next card' }).click();
+      await page.getByText('47', { exact: true }).waitFor({ timeout: 2000 });
+      ok('reduced motion shows the final numbers at once and waits for a tap');
+      assert.deepEqual(errors, []);
+      await context.close();
+    }
+
+    // 40. Wrapped for someone with fewer than three nights.
+    {
+      const { context, page, errors } = await openContext(browser, {
+        fixedTime: '2026-12-16T19:00:00Z',
+        rpcOverrides: { get_wrapped: () => ({ year: 2026, cutoff: wrappedRow.cutoff, is_final: false, eligible: false, nights_out: 2 }) },
+      });
+      await page.goto(`${base}/wrapped`);
+      await page.getByText('Not enough nights for a Wrapped yet.', { exact: true }).waitFor({ timeout: 20000 });
+      await page.getByText('Three nights out in 2026 unlocks it. It updates every Monday.', { exact: true }).waitFor({ timeout: 5000 });
+      ok('fewer than three nights shows the not-enough-nights card');
+      assert.deepEqual(errors, []);
+      await context.close();
+    }
+
+    // 41. Wrapped launch: the home card, the Me row and the push link open it.
+    {
+      const { context, page, errors, mutations } = await openContext(browser, { fixedTime: '2026-12-14T19:00:00Z' });
+      await page.goto(`${base}/`);
+      await page.getByText('Your 2026 Wrapped is here', { exact: true }).waitFor({ timeout: 20000 });
+      await page.getByRole('button', { name: 'Open your 2026 Wrapped' }).click();
+      await page.getByText('Tap to start', { exact: true }).waitFor({ timeout: 20000 });
+      assert.equal(new URL(page.url()).pathname, '/wrapped');
+      await page.getByRole('button', { name: 'Close Wrapped' }).click();
+      await page.getByRole('tab', { name: /^Home/ }).waitFor({ timeout: 10000 });
+      assert.equal(await page.getByText('Your 2026 Wrapped is here', { exact: true }).count(), 0, 'opening it hides the home card');
+      ok('on launch evening Home leads with the Wrapped card, and it opens /wrapped');
+
+      await page.getByRole('tab', { name: /^Me/ }).click();
+      await page.getByRole('button', { name: 'Your 2026 Wrapped. Open it' }).click({ timeout: 20000 });
+      await page.getByText('Tap to start', { exact: true }).waitFor({ timeout: 20000 });
+      ok('Me has a Your 2026 Wrapped row');
+
+      await page.goto(`${base}/?wrapped=2026&notificationId=n-wrapped`);
+      await page.getByText('Tap to start', { exact: true }).waitFor({ timeout: 20000 });
+      assert.equal(new URL(page.url()).pathname, '/wrapped', 'the push link lands on Wrapped');
+      assert.ok(mutations.some((m) => m.table === 'notifications' && m.method === 'PATCH' && m.params.includes('n-wrapped')), 'the push is marked read');
+      ok('the launch push link opens Wrapped and marks the notification read');
+      assert.deepEqual(errors, []);
+      await context.close();
+    }
+
+    // 42. Wrapped share: the last card shares a 1080 x 1920 PNG (a download on desktop).
+    {
+      const { context, page, errors } = await openContext(browser, { fixedTime: '2026-12-16T19:00:00Z', reducedMotion: true });
+      await page.goto(`${base}/wrapped`);
+      await page.getByText('Tap to start', { exact: true }).waitFor({ timeout: 20000 });
+      const next = page.getByRole('button', { name: 'Next card' });
+      while (await page.getByRole('button', { name: 'Share your Wrapped' }).count() === 0) {
+        await next.click();
+      }
+      const download = page.waitForEvent('download', { timeout: 20000 });
+      await page.getByRole('button', { name: 'Share your Wrapped' }).click();
+      const file = await download;
+      assert.equal(file.suggestedFilename(), 'beerva-wrapped-2026.png');
+      const image = PNG.sync.read(fs.readFileSync(await file.path()));
+      assert.equal(image.width, 1080);
+      assert.equal(image.height, 1920);
+      const pixel = (x, y) => Array.from(image.data.slice((image.width * y + x) * 4, (image.width * y + x) * 4 + 3));
+      assert.deepEqual(pixel(10, 1910), [30, 23, 18], 'the stout ground fills the image');
+      let lager = 0;
+      for (let y = 200; y < 700; y += 2) {
+        for (let x = 0; x < 1080; x += 2) {
+          const [r, g, b] = pixel(x, y);
+          if (Math.abs(r - 242) < 12 && Math.abs(g - 169) < 12 && Math.abs(b - 59) < 12) lager += 1;
+        }
+      }
+      assert.ok(lager > 500, `the personality name is drawn in lager (${lager} pixels)`);
+      assert.equal(await page.getByText("Couldn't share the image. Try again.", { exact: true }).count(), 0);
+      await page.getByRole('button', { name: 'Share your Wrapped' }).waitFor({ timeout: 5000 });
+      ok('Share your Wrapped saves a 1080 x 1920 PNG of the share card');
+      assert.deepEqual(errors, []);
+      await context.close();
+    }
+
+    // 43. Cheering comments, on the post page and in the feed's comment
     // sheet. A second tap takes the cheer back; your own comment has no button.
     {
       const { context, page, errors, mutations, dialogs } = await openContext(browser);

@@ -29,9 +29,11 @@ import { ProfileSetupScreen } from '../screens/ProfileSetupScreen';
 import { NotificationsScreen } from '../screens/NotificationsScreen';
 import { PostDetailScreen } from '../screens/PostDetailScreen';
 import { WeeklyRecapScreen } from '../screens/WeeklyRecapScreen';
+import { WrappedScreen } from '../screens/WrappedScreen';
 import { MateChallengeScreen } from '../screens/MateChallengeScreen';
 import { NewMateChallengeScreen } from '../screens/NewMateChallengeScreen';
 import { getRecapLaunchParamsFromSearch, RecapLaunchParams } from '../lib/recapLaunchParams';
+import { getWrappedLaunchParamsFromSearch, WrappedLaunchParams } from '../lib/wrappedLaunchParams';
 import { getMateChallengeLaunchParamsFromSearch, MateChallengeLaunchParams } from '../lib/mateChallengeLaunchParams';
 import { EditSessionScreen } from '../screens/EditSessionScreen';
 import { HangoverRatingScreen } from '../screens/HangoverRatingScreen';
@@ -96,6 +98,7 @@ type RootStackParamList = {
   AdminTools: { initialSegment?: 'submissions' } | undefined;
   Settings: { showPushReminderHint?: boolean } | undefined;
   WeeklyRecap: { weekStart?: string; notificationId?: string | null } | undefined;
+  Wrapped: { notificationId?: string | null } | undefined;
   MateChallenge: { challengeId: string };
   NewMateChallenge: { mateId?: string; challengeId?: string } | undefined;
 };
@@ -156,6 +159,7 @@ const linking: LinkingOptions<RootStackParamList> = {
       AdminTools: 'admin',
       Settings: 'settings',
       WeeklyRecap: 'recap/:weekStart?',
+      Wrapped: 'wrapped',
       MateChallenge: 'compete/mate/:challengeId',
       NewMateChallenge: 'challenge-a-mate',
     },
@@ -244,6 +248,19 @@ const clearRecapLaunchParams = () => {
   if (Platform.OS !== 'web' || typeof window === 'undefined') return;
   const url = new URL(window.location.href);
   url.searchParams.delete('recap');
+  url.searchParams.delete('notificationId');
+  window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
+};
+
+const getWrappedLaunchParamsFromUrl = (): WrappedLaunchParams | null => {
+  if (Platform.OS !== 'web' || typeof window === 'undefined') return null;
+  return getWrappedLaunchParamsFromSearch(window.location.search);
+};
+
+const clearWrappedLaunchParams = () => {
+  if (Platform.OS !== 'web' || typeof window === 'undefined') return;
+  const url = new URL(window.location.href);
+  url.searchParams.delete('wrapped');
   url.searchParams.delete('notificationId');
   window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
 };
@@ -471,6 +488,7 @@ export const RootNavigator = () => {
   const pendingChallengeOpenRef = useRef<ChallengeLaunchParams | null>(getChallengeLaunchParamsFromUrl());
   const pendingChugVerificationOpenRef = useRef<ChugVerificationLaunchParams | null>(getChugVerificationLaunchParamsFromUrl());
   const pendingRecapOpenRef = useRef<RecapLaunchParams | null>(getRecapLaunchParamsFromUrl());
+  const pendingWrappedOpenRef = useRef<WrappedLaunchParams | null>(getWrappedLaunchParamsFromUrl());
   const pendingMateChallengeOpenRef = useRef<MateChallengeLaunchParams | null>(getMateChallengeLaunchParamsFromUrl());
   const sessionUserId = session?.user?.id ?? null;
   useNativePushLifecycle(sessionUserId);
@@ -522,6 +540,12 @@ export const RootNavigator = () => {
       navigationRef.navigate('AdminTools', {
         initialSegment: target.initialSegment,
       });
+      markNotificationRead(target.notificationId);
+      return true;
+    }
+
+    if (target.kind === 'wrapped') {
+      navigationRef.navigate('Wrapped', { notificationId: target.notificationId });
       markNotificationRead(target.notificationId);
       return true;
     }
@@ -753,6 +777,15 @@ export const RootNavigator = () => {
       return;
     }
 
+    const pendingWrappedOpen = pendingWrappedOpenRef.current;
+    if (pendingWrappedOpen) {
+      pendingWrappedOpenRef.current = null;
+      navigationRef.navigate('Wrapped', { notificationId: pendingWrappedOpen.notificationId });
+      markNotificationRead(pendingWrappedOpen.notificationId);
+      clearWrappedLaunchParams();
+      return;
+    }
+
     const pendingRecapOpen = pendingRecapOpenRef.current;
     if (pendingRecapOpen) {
       pendingRecapOpenRef.current = null;
@@ -844,6 +877,7 @@ export const RootNavigator = () => {
                   <Stack.Screen name="AdminTools" component={AdminToolsScreen} />
                   <Stack.Screen name="Settings" component={SettingsScreen} />
                   <Stack.Screen name="WeeklyRecap" component={WeeklyRecapScreen} />
+                  <Stack.Screen name="Wrapped" component={WrappedScreen} options={{ animation: 'fade', contentStyle: { backgroundColor: '#1E1712' } }} />
                   <Stack.Screen name="MateChallenge" component={MateChallengeScreen} />
                   <Stack.Screen name="NewMateChallenge" component={NewMateChallengeScreen} options={{ animation: 'slide_from_bottom' }} />
                 </Stack.Navigator>

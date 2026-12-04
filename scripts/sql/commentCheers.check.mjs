@@ -176,8 +176,11 @@ assert.deepEqual(await cheerNotes(ON_CRAWL), []);
 assert.deepEqual((await cheerNotes(HIDDEN)).map((note) => note.from), ['mads'], 'other comments keep theirs');
 console.log('ok  deleting a comment or its post removes its cheers and their notifications');
 
-// --- The type list keeps every older type.
-await db.query(`insert into public.notifications (user_id, actor_id, type) values ($1, $2, 'mate_challenge_result')`, [U.me, U.mads]);
-console.log('ok  older notification types are still allowed');
+// --- The type list keeps every older type, Wrapped's launch push included
+// (20261202130000_add_wrapped_launch.sql runs before this migration).
+for (const type of ['mate_challenge_result', 'wrapped']) {
+  await db.query('insert into public.notifications (user_id, actor_id, type) values ($1, $2, $3)', [U.me, U.mads, type]);
+}
+console.log('ok  older notification types are still allowed, wrapped included');
 
 console.log('\ncomment cheer checks passed');

@@ -84,3 +84,9 @@ export const buildWeeklyRecapCopy = (metadata?: EngagementMetadata | null): Enga
   }
   return { title, body: 'Your weekly recap is ready.' };
 };
+
+// The one Wrapped launch push, Monday 14 December 2026.
+export const buildWrappedLaunchCopy = (): EngagementCopy => ({
+  title: 'Your 2026 Wrapped 🍻',
+  body: 'Beerva Wrapped 2026 is here. See your year in pints.',
+});
