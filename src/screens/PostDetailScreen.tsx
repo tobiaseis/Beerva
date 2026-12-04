@@ -15,6 +15,7 @@ import { useFocusEffect, useNavigation, useRoute } from '@react-navigation/nativ
 import { ArrowLeft, MessageCircle, Send } from 'lucide-react-native';
 
 import { CachedImage } from '../components/CachedImage';
+import { CommentCheersButton } from '../components/CommentCheersButton';
 import { ImageViewerModal } from '../components/ImageViewerModal';
 import { MentionComposer } from '../components/MentionComposer';
 import { MentionText } from '../components/MentionText';
@@ -22,6 +23,7 @@ import { PubCrawlFeedCard } from '../components/PubCrawlFeedCard';
 import { PostViewersModal } from '../components/PostViewersModal';
 import { fetchSessionNightRuns } from '../lib/weeklyStreaks';
 import { useWeeklyStreak } from '../lib/useWeeklyStreak';
+import { useCommentCheers } from '../lib/useCommentCheers';
 import {
   fetchMyPostViewCounts,
   getPostViewKey,
@@ -692,6 +694,12 @@ export const PostDetailScreen = () => {
     }
   }, [commentDraft, commentMentions, crawl, currentUserId, session, submittingComment]);
 
+  // Cheers on this post's comments, loaded whenever its comments change.
+  const { getCheers: getCommentCheers, toggle: toggleCommentCheer } = useCommentCheers(
+    crawl ? 'pub_crawl' : 'session',
+    ((session?.comments || crawl?.comments || []) as DetailComment[]).map((comment) => comment.id)
+  );
+
   const renderComment = useCallback(({ item }: { item: DetailComment }) => {
     const userId = getDetailCommentUserId(item);
     const profile = getDetailCommentProfile(item);
@@ -715,11 +723,19 @@ export const PostDetailScreen = () => {
             style={styles.commentBubbleText}
             onMentionPress={openProfile}
           />
-          <Text style={styles.commentTime}>{getTimeAgo(getDetailCommentCreatedAt(item))}</Text>
+          <View style={styles.commentFooter}>
+            <Text style={styles.commentTime}>{getTimeAgo(getDetailCommentCreatedAt(item))}</Text>
+            <CommentCheersButton
+              state={getCommentCheers(item.id)}
+              isOwn={userId === currentUserId}
+              authorName={profile?.username || 'Someone'}
+              onPress={() => toggleCommentCheer(item.id)}
+            />
+          </View>
         </View>
       </View>
     );
-  }, [openProfile]);
+  }, [currentUserId, getCommentCheers, openProfile, toggleCommentCheer]);
 
   const renderHeader = useCallback(() => {
     if (crawl) {
@@ -814,6 +830,7 @@ export const PostDetailScreen = () => {
             data={(session?.comments || crawl?.comments || []) as DetailComment[]}
             keyExtractor={(item) => item.id}
             renderItem={renderComment}
+            extraData={getCommentCheers}
             ListHeaderComponent={renderHeader}
             contentContainerStyle={styles.listContent}
             keyboardShouldPersistTaps="handled"
@@ -974,9 +991,16 @@ const styles = StyleSheet.create({
     marginTop: 3,
     lineHeight: 21,
   },
+  commentFooter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    marginTop: 6,
+    minHeight: 20,
+  },
   commentTime: {
     ...typography.caption,
-    marginTop: 6,
   },
   commentComposer: {
     borderTopWidth: 1,

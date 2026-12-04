@@ -13,6 +13,7 @@ import { CachedImage } from '../components/CachedImage';
 import { StreakAvatar } from '../components/StreakAvatar';
 import { MentionComposer } from '../components/MentionComposer';
 import { MentionText } from '../components/MentionText';
+import { CommentCheersButton } from '../components/CommentCheersButton';
 import { deletePublicImageUrl } from '../lib/imageUpload';
 import { Surface } from '../components/Surface';
 import { SkeletonFeedCard } from '../components/Skeleton';
@@ -24,6 +25,7 @@ import { useNotifications } from '../lib/notificationsContext';
 import { EmptyState } from '../components/EmptyState';
 import { FeedList } from '../components/FeedList';
 import { usePostViewTracking } from '../lib/usePostViewTracking';
+import { useCommentCheers } from '../lib/useCommentCheers';
 import { formatNightsInARow, shouldShowNightsInARow } from '../lib/weeklyStreaks';
 import { PostViewsSummary } from '../components/PostViewsSummary';
 import { PostViewersModal } from '../components/PostViewersModal';
@@ -804,6 +806,11 @@ export const FeedScreen = ({ route }: any) => {
   const [commentMentions, setCommentMentions] = useState<MentionCandidate[]>([]);
   const [viewingImageUrl, setViewingImageUrl] = useState<string | null>(null);
   const [submittingComment, setSubmittingComment] = useState(false);
+  // Cheers on the comments in the open comment sheet.
+  const { getCheers: getCommentCheers, toggle: toggleCommentCheer } = useCommentCheers(
+    commentingSession && isPubCrawlPost(commentingSession) ? 'pub_crawl' : 'session',
+    ((commentingSession?.comments || []) as Array<{ id: string }>).map((comment) => comment.id)
+  );
   const [activeChallengeSummary, setActiveChallengeSummary] = useState<ChallengeSummary | null>(null);
   const [officialPostChallengesById, setOfficialPostChallengesById] = useState<Map<string, ChallengeSummary>>(() => new Map());
   const { unreadCount } = useNotifications();
@@ -2060,7 +2067,15 @@ export const FeedScreen = ({ route }: any) => {
                             openProfile(userId);
                           }}
                         />
-                        <Text style={styles.commentTime}>{getTimeAgo(item.created_at)}</Text>
+                        <View style={styles.commentFooter}>
+                          <Text style={styles.commentTime}>{getTimeAgo(item.created_at)}</Text>
+                          <CommentCheersButton
+                            state={getCommentCheers(item.id)}
+                            isOwn={item.user_id === currentUserId}
+                            authorName={item.profiles?.username || 'Someone'}
+                            onPress={() => toggleCommentCheer(item.id)}
+                          />
+                        </View>
                       </View>
                     </View>
                   )}
@@ -2798,9 +2813,16 @@ const styles = StyleSheet.create({
     marginTop: 3,
     lineHeight: 21,
   },
+  commentFooter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    marginTop: 6,
+    minHeight: 20,
+  },
   commentTime: {
     ...typography.caption,
-    marginTop: 6,
   },
   commentComposer: {
     borderTopWidth: 1,

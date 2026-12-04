@@ -98,4 +98,16 @@ assert.match(button, /aria-pressed=\{state\.cheered\}/);
 assert.match(button, /minHeight: 44/);
 console.log('ok  the API names, the rollback and the button wiring');
 
+// 7. Both full comment lists show the button: the post page and the feed's
+// comment sheet. The feed cards' two-comment previews do not.
+const postDetail = read('src/screens/PostDetailScreen.tsx');
+assert.match(postDetail, /useCommentCheers\(\s*crawl \? 'pub_crawl' : 'session',/);
+assert.match(postDetail, /<CommentCheersButton\s+state=\{getCommentCheers\(item\.id\)\}\s+isOwn=\{userId === currentUserId\}/);
+assert.match(postDetail, /extraData=\{getCommentCheers\}/);
+const feed = read('src/screens/FeedScreen.tsx');
+assert.match(feed, /useCommentCheers\(\s*commentingSession && isPubCrawlPost\(commentingSession\) \? 'pub_crawl' : 'session',/);
+assert.match(feed, /<CommentCheersButton\s+state=\{getCommentCheers\(item\.id\)\}\s+isOwn=\{item\.user_id === currentUserId\}/);
+assert.equal((feed.match(/<CommentCheersButton/g) || []).length, 1, 'only the comment sheet, not the card previews');
+console.log('ok  the post page and the feed comment sheet show cheer buttons');
+
 console.log('\ncomment cheers checks passed');
