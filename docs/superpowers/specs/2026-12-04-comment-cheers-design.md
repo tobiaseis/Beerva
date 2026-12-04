@@ -48,7 +48,7 @@ Comments live in two tables, `session_comments` and `pub_crawl_comments`. Full c
 - **Row-level security:** both tables are readable by signed-in users and have no write policies. All writes go through the function below.
 - **Push marker:** `session_comments` and `pub_crawl_comments` each gain a nullable `cheer_push_sent_at timestamptz`.
 - **Notification type:** `notifications_type_check` gains `comment_cheer`.
-- **`toggle_comment_cheer(comment_kind text, comment_id uuid) returns jsonb`** (security definer):
+- **`toggle_comment_cheer(comment_kind text, target_comment_id uuid) returns jsonb`** (security definer). The id is named `target_comment_id` so it cannot be confused with the cheer tables' `comment_id` column:
   - `comment_kind` is `'session'` or `'pub_crawl'`. Anything else raises "Unknown comment kind".
   - It raises:
     - "Not logged in" without a user
@@ -68,8 +68,10 @@ Comments live in two tables, `session_comments` and `pub_crawl_comments`. Full c
 
 `supabase/functions/_shared/commentCheerCopy.ts` is used by both the app and `send-push`:
 
-- `formatCommentExcerpt(body)`
-- `buildCommentCheerCopy(actorName, metadata)`, which returns `{ title, body }`
+- `getCommentCheerAction(metadata)` returns `cheered your comment: "…"`, or `cheered your comment.` without an excerpt. The Notifications list shows it after the name.
+- `buildCommentCheerCopy(actorName, metadata)` returns `{ title, body }` for the push.
+
+The excerpt is cut once, by `toggle_comment_cheer`, and stored in the notification. The copy shows the stored excerpt as it is.
 
 ### Push sender
 
@@ -92,12 +94,12 @@ Comments live in two tables, `session_comments` and `pub_crawl_comments`. Full c
   - Its `toggle(id)` changes the button at once, calls the server, and rolls back with the dialog on failure.
   - While one toggle for a comment is in flight, further taps on that comment are ignored.
 - **`src/components/CommentCheersButton.tsx`:**
-  - Props: `count`, `cheered`, `isOwn`, `authorName`, `onPress`.
+  - Props: `state` (`{ count, cheered }`), `isOwn`, `authorName`, `onPress`.
   - It is at least 44 px tall to tap.
   - On your own comment it renders as plain text, not a button.
 - **Comment lists:** `FeedScreen`'s comment sheet and `PostDetailScreen` render `CommentCheersButton` next to the time, using `useCommentCheers`. Both comment kinds are handled.
 - **Notifications:**
-  - `NotificationsScreen` gets the Beer icon for `comment_cheer`, its text from `buildCommentCheerCopy`, and opens the post like `cheer` does.
+  - `NotificationsScreen` gets the Beer icon for `comment_cheer` and opens the post like `cheer` does. Its text comes from `getNotificationMessage`, which uses `getCommentCheerAction`.
   - `notificationMessages` and the type unions gain `comment_cheer`.
   - Native push taps already route `?post=` links.
 
@@ -114,13 +116,14 @@ Comments live in two tables, `session_comments` and `pub_crawl_comments`. Full c
   - your own comment is refused
   - comments on unpublished posts are refused
   - an unknown kind is refused
+  - the excerpt: collapsed whitespace, the cut after 60 characters with "…", and no cut at exactly 60
   - only the first cheer on a comment has `push: true`, also after an un-cheer and a re-cheer
   - un-cheering removes the notification
   - deleting a comment removes its cheers and their notifications
   - `get_comment_cheers` returns counts and "cheered by me"
 - **Unit, `scripts/commentCheers.test.js`:**
-  - the excerpt: collapsing, the 60-character cut and "…"
-  - push and in-app copy
+  - the push and Notifications words, with and without an excerpt
+  - the button's labels: "Cheer mads's comment, 3 cheers" and "Take back cheers…"
   - the instant toggle and the server-result helpers
 - **Source checks:**
   - `send-push` skips the push when the flag is off and uses the shared copy
@@ -128,7 +131,7 @@ Comments live in two tables, `session_comments` and `pub_crawl_comments`. Full c
   - `NotificationsScreen` handles `comment_cheer`
 - **Browser, `scripts/qa/checkNavigation.js`:**
   1. Open a post with a mate's comment and your own.
-  2. Tap "Cheer mads's comment": the count shows 1 and `aria-pressed` is true.
+  2. Tap "Cheer sofie's comment" (2 cheers): it shows 3 and `aria-pressed` is true.
   3. Tap it again: the count goes back.
   4. Your own comment, with no cheers, has no cheer button.
   5. The same flow works in the feed's comment sheet.
