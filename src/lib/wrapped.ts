@@ -432,11 +432,17 @@ export const getHangoverLine = (hangovers: NonNullable<Wrapped['hangovers']>) =>
   worstLine: `You gave it a ${hangovers.worstScore}, which Beerva calls ${getHangoverLabel(hangovers.worstScore)}.`,
 });
 
-// The line under the shots card. Under ten of a shot earns a teasing nickname.
+// The line under the shots card. Under ten of a shot earns a teasing nickname,
+// and over twenty Jägerbombs earns the title.
 const SHOTS_TEASE_BELOW = 10;
+const JAGERMEISTER_ABOVE = 20;
 export const getShotsLine = (shots: NonNullable<Wrapped['shots']>) => {
   const fewJager = shots.jagerbombs < SHOTS_TEASE_BELOW;
   const fewSambuca = shots.sambucas < SHOTS_TEASE_BELOW;
+  if (shots.jagerbombs > JAGERMEISTER_ABOVE) {
+    const brag = `Over ${JAGERMEISTER_ABOVE} Jägerbombs. A real JÄGERMEISTER, bombing away with more bombs than a Michael Bay film.`;
+    return fewSambuca ? `${brag} Sambuca, though? Sambu-can't.` : brag;
+  }
   if (fewJager && fewSambuca) return "Under ten of each. Part Yogameister, part sambu-can't.";
   if (fewJager) {
     return `${shots.jagerbombs === 0 ? 'Not one Jägerbomb' : 'Under ten Jägerbombs'}. Less Jägermeister, more Yogameister.`;

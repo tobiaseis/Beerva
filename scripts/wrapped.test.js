@@ -236,8 +236,11 @@ const main = async () => {
   assert.equal(getShotsLine({ jagerbombs: 14, sambucas: 10 }), '24 in all. Some nights needed a push.');
   assert.equal(getShotsLine({ jagerbombs: 9, sambucas: 12 }), 'Under ten Jägerbombs. Less Jägermeister, more Yogameister.');
   assert.equal(getShotsLine({ jagerbombs: 0, sambucas: 12 }), 'Not one Jägerbomb. Less Jägermeister, more Yogameister.');
-  assert.equal(getShotsLine({ jagerbombs: 30, sambucas: 3 }), "Under ten sambucas. Less sambuca, more sambu-can't.");
-  assert.equal(getShotsLine({ jagerbombs: 30, sambucas: 0 }), "Not one sambuca. Less sambuca, more sambu-can't.");
+  assert.equal(getShotsLine({ jagerbombs: 15, sambucas: 3 }), "Under ten sambucas. Less sambuca, more sambu-can't.");
+  assert.equal(getShotsLine({ jagerbombs: 15, sambucas: 0 }), "Not one sambuca. Less sambuca, more sambu-can't.");
+  assert.equal(getShotsLine({ jagerbombs: 20, sambucas: 12 }), '32 in all. Some nights needed a push.', '20 is not over 20');
+  assert.equal(getShotsLine({ jagerbombs: 21, sambucas: 12 }), 'Over 20 Jägerbombs. A real JÄGERMEISTER, bombing away with more bombs than a Michael Bay film.');
+  assert.equal(getShotsLine({ jagerbombs: 31, sambucas: 2 }), "Over 20 Jägerbombs. A real JÄGERMEISTER, bombing away with more bombs than a Michael Bay film. Sambuca, though? Sambu-can't.");
   assert.equal(getShotsLine({ jagerbombs: 9, sambucas: 4 }), "Under ten of each. Part Yogameister, part sambu-can't.");
   assert.equal(getShotsLine({ jagerbombs: 1, sambucas: 0 }), "Under ten of each. Part Yogameister, part sambu-can't.");
   assert.equal(getUpdateLine(wrapped), 'Counted up to Mon 14 Dec. It updates every Monday.');
