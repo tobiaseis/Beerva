@@ -85,4 +85,17 @@ assert.match(notificationsScreen, /item\.type === 'cheer' \|\| item\.type === 'c
 assert.match(notificationsScreen, /item\.type === 'mention' \|\| item\.type === 'comment_cheer' \|\| opensBuddyPost/);
 console.log('ok  one push per comment, shared words, and Notifications opens the post');
 
+// 6. The app calls the two functions with the names the database uses, rolls
+// a failed tap back, and the button says what it does.
+const api = read('src/lib/commentCheersApi.ts');
+assert.match(api, /supabase\.rpc\('get_comment_cheers', \{ comment_kind: kind, comment_ids: commentIds \}\)/);
+assert.match(api, /supabase\.rpc\('toggle_comment_cheer', \{ comment_kind: kind, target_comment_id: commentId \}\)/);
+const hook = read('src/lib/useCommentCheers.ts');
+assert.match(hook, /setCheers\(\(current\) => applyCommentCheerToggle\(current, commentId\)\);[\s\S]*catch[\s\S]*setCheers\(\(current\) => applyCommentCheerToggle\(current, commentId\)\);[\s\S]*showAlert\('Could not update cheers'/);
+const button = read('src/components/CommentCheersButton.tsx');
+assert.match(button, /accessibilityLabel=\{getCommentCheerLabel\(authorName, state\)\}/);
+assert.match(button, /aria-pressed=\{state\.cheered\}/);
+assert.match(button, /minHeight: 44/);
+console.log('ok  the API names, the rollback and the button wiring');
+
 console.log('\ncomment cheers checks passed');
