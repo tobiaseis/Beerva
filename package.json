@@ -100,6 +100,7 @@
     "test:mate-challenges": "node scripts/mateChallenges.test.js",
     "test:mate-search": "node scripts/mateSearch.test.js",
     "test:photo-crop": "node scripts/photoCrop.test.js",
+    "test:comment-cheers": "node scripts/commentCheers.test.js",
     "qa:navigation": "node scripts/qa/checkNavigation.js",
     "qa:audit": "node scripts/qa/auditScreens.js --strict",
     "qa:screens": "node scripts/qa/captureScreens.js --extra settings",
