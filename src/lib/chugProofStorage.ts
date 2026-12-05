@@ -1,6 +1,7 @@
 import { Platform } from 'react-native';
 import type { ImagePickerAsset } from 'expo-image-picker';
 
+import { getChugVideoContentType, getChugVideoExtension, getChugVideoSizeError } from './chugVideoFormat';
 import { supabase } from './supabase';
 
 export const CHUG_VIDEO_BUCKET = 'chug_videos';
@@ -15,16 +16,16 @@ export type SelectedChugVideo = {
 
 const cleanPathSegment = (segment: string) => segment.replace(/[^a-zA-Z0-9_-]/g, '');
 
-const getExtension = (video: SelectedChugVideo) => {
-  const typeExtension = video.mimeType?.split('/')[1];
-  if (typeExtension) return typeExtension === 'quicktime' ? 'mov' : typeExtension;
-  const uriExtension = video.uri.split('?')[0].split('.').pop();
-  return uriExtension && uriExtension.length <= 5 ? uriExtension : 'mp4';
-};
+const getExtension = (video: SelectedChugVideo) => getChugVideoExtension(video.mimeType, video.uri);
 
-const getContentType = (video: SelectedChugVideo) => (
-  video.mimeType || (getExtension(video) === 'webm' ? 'video/webm' : 'video/mp4')
-);
+const getContentType = (video: SelectedChugVideo) => getChugVideoContentType(video.mimeType, video.uri);
+
+// Checked before analysis, so nobody waits for a minute of analysis and an
+// upload only to have the bucket refuse the file.
+const assertChugVideoSize = (bytes?: number | null) => {
+  const sizeError = getChugVideoSizeError(bytes);
+  if (sizeError) throw new Error(sizeError);
+};
 
 export const chugVideoFromPickerAsset = async (asset: ImagePickerAsset): Promise<SelectedChugVideo> => {
   if (Platform.OS === 'web') {
@@ -34,6 +35,7 @@ export const chugVideoFromPickerAsset = async (asset: ImagePickerAsset): Promise
       if (!response.ok) throw new Error('Could not read the recorded chug video.');
       blob = await response.blob() as File;
     }
+    assertChugVideoSize(blob.size);
     return {
       uri: asset.uri,
       blob,
@@ -43,6 +45,7 @@ export const chugVideoFromPickerAsset = async (asset: ImagePickerAsset): Promise
     };
   }
 
+  assertChugVideoSize(asset.fileSize);
   return {
     uri: asset.uri,
     mimeType: asset.mimeType || 'video/mp4',
