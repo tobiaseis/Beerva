@@ -561,15 +561,15 @@ const waitForMutation = async (mutations, table) => {
       const { context, page, errors, dialogs } = await openContext(browser, { activeSessionStartedAt: () => startedAt });
       await page.goto(`${base}/log`);
       await page.getByText('Another round?', { exact: true }).waitFor({ timeout: 20000 });
-      await page.getByText('End night', { exact: true }).click();
+      await page.getByLabel('Write a caption').click();
       await page.getByPlaceholder('How was it? Tag your mates with @').fill('Back in a sec');
       // Inactive tabs only fade out, so wait a moment rather than for Home's text.
       await page.getByRole('tab', { name: /^Home/ }).click();
       await page.waitForTimeout(400);
       assert.equal(await spinnerAfterTap(page, /^Live night/), false, 'no spinner when coming back to the night');
-      assert.ok(await visible(page, 'Your night'), 'the review step is still open');
+      assert.ok(await visible(page, 'Another round?'), 'the live night is still open');
       assert.equal(await page.getByPlaceholder('How was it? Tag your mates with @').inputValue(), 'Back in a sec', 'the caption is kept');
-      ok('coming back to Log mid-night shows it at once, review and caption as they were');
+      ok('coming back to Log mid-night shows it at once, caption as it was');
 
       // The night ends on another phone.
       await page.getByRole('tab', { name: /^Home/ }).click();
