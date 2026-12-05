@@ -96,6 +96,23 @@ const makeSupabase = (session) => ({
   assert.match(codeOnly, /getSession\(\)/, 'helper should read the cached session');
   assert.doesNotMatch(codeOnly, /getUser\(\)/, 'helper should not call the getUser network method');
 
+  // Opening a tab should not wait on an auth server round trip before its
+  // own queries can start: the loads read the user from the saved session.
+  const loadPaths = [
+    ['src/screens/RecordScreen.tsx', 'const fetchActiveSession = useCallback(', '\n  }, ['],
+    ['src/screens/ProfileScreen.tsx', 'const fetchProfile = async () => {', '\n  };\n'],
+    ['src/screens/PeopleScreen.tsx', 'const fetchPeople = useCallback(', '\n  }, ['],
+    ['src/lib/notificationsContext.tsx', 'const refresh = useCallback(', '\n  }, ['],
+  ];
+  for (const [file, start, end] of loadPaths) {
+    const fileSource = fs.readFileSync(path.join(root, file), 'utf8');
+    const from = fileSource.indexOf(start);
+    assert.ok(from >= 0, `${file} still has ${start}`);
+    const body = fileSource.slice(from, fileSource.indexOf(end, from));
+    assert.match(body, /await getCurrentUser\(\)/, `${file} reads the user from the saved session`);
+    assert.doesNotMatch(body, /auth\.getUser\(\)/, `${file} does not wait on auth.getUser() to load`);
+  }
+
   console.log('auth session checks passed');
 })().catch((error) => {
   console.error(error);

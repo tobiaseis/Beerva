@@ -39,6 +39,8 @@ const crawlRow = (startedAt) => ({ id: CRAWL_LIVE_ID, user_id: ME, status: 'acti
 const boundaryErrors = [];
 
 const openContext = async (browser, { activeSessionStartedAt = null, isAdmin = false, fixedTime = null, crawl = false, rpcOverrides = {}, reducedMotion = false } = {}) => {
+  // A function lets a flow start or end the night on the server mid-run.
+  const liveStartedAt = () => (typeof activeSessionStartedAt === 'function' ? activeSessionStartedAt() : activeSessionStartedAt);
   const mutations = [];
   const written = new Map();
   // Comment cheers change per browser, so a second tap takes the cheer back
@@ -93,23 +95,24 @@ const openContext = async (browser, { activeSessionStartedAt = null, isAdmin = f
       return reply(handler ? handler(body) : []);
     }
     const table = url.pathname.slice('/rest/v1/'.length);
+    const activeStartedAt = liveStartedAt();
     if (table === 'sessions' && url.searchParams.get('status') === 'eq.active') {
-      if (!activeSessionStartedAt) return reply([]);
-      const live = activeSession(activeSessionStartedAt);
+      if (!activeStartedAt) return reply([]);
+      const live = activeSession(activeStartedAt);
       return reply([crawl ? { ...live, pub_crawl_id: CRAWL_LIVE_ID, crawl_stop_order: 2, is_crawl_stop: true } : live]);
     }
     // A crawl in progress: stop 1 at Bodega is done, stop 2 is tonight's live session.
     if (table === 'pub_crawls' && url.searchParams.get('status') === 'eq.active') {
-      return reply(crawl && activeSessionStartedAt ? [crawlRow(activeSessionStartedAt)] : []);
+      return reply(crawl && activeStartedAt ? [crawlRow(activeStartedAt)] : []);
     }
     if (table === 'sessions' && (url.searchParams.get('pub_crawl_id') || '').includes(CRAWL_LIVE_ID)) {
-      const startedAt = activeSessionStartedAt || new Date().toISOString();
+      const startedAt = activeStartedAt || new Date().toISOString();
       return reply([
         { id: 'stop-1', pub_crawl_id: CRAWL_LIVE_ID, crawl_stop_order: 1, pub_id: 'pub-bodega', pub_name: 'Bodega', image_url: null, comment: null, started_at: startedAt, ended_at: startedAt, published_at: null, created_at: startedAt },
         { id: LIVE_SESSION_ID, pub_crawl_id: CRAWL_LIVE_ID, crawl_stop_order: 2, pub_id: null, pub_name: 'Kroen', image_url: null, comment: null, started_at: startedAt, ended_at: null, published_at: null, created_at: startedAt },
       ]);
     }
-    if (activeSessionStartedAt && table === 'session_beers' && url.searchParams.get('session_id') === `eq.${LIVE_SESSION_ID}` && request.method() === 'GET') {
+    if (activeStartedAt && table === 'session_beers' && url.searchParams.get('session_id') === `eq.${LIVE_SESSION_ID}` && request.method() === 'GET') {
       return reply(activeSessionBeers);
     }
     if (table === 'profiles' && (url.searchParams.get('select') || '').includes('is_admin')) {
@@ -507,6 +510,69 @@ const waitForMutation = async (mutations, table) => {
       assert.ok(notified.includes('pub_crawl_started'), 'mates hear about the crawl');
       assert.ok(!notified.includes('session_started'), 'and not about a plain night as well');
       ok('Make it a pub crawl starts the night as a crawl, with one crawl notification');
+      assert.deepEqual(errors, []);
+      await context.close();
+    }
+
+    // 14b. Coming back to Log keeps the screen as it was, with no spinner, and
+    // still notices a night that started or ended somewhere else.
+    {
+      // Watches for a full-screen spinner from the tab tap until a while after.
+      const spinnerAfterTap = async (page, tab) => {
+        await page.evaluate(() => {
+          window.__logSpinner = false;
+          const until = performance.now() + 800;
+          const faded = (el) => {
+            for (let node = el; node; node = node.parentElement) if (getComputedStyle(node).opacity === '0') return true;
+            return false;
+          };
+          const tick = () => {
+            const big = Array.from(document.querySelectorAll('[role="progressbar"]')).some((el) => {
+              const box = el.getBoundingClientRect();
+              return box.width >= 30 && box.height >= 30 && !faded(el);
+            });
+            if (big) window.__logSpinner = true;
+            if (performance.now() < until) requestAnimationFrame(tick);
+          };
+          requestAnimationFrame(tick);
+        });
+        await page.getByRole('tab', { name: tab }).click();
+        await page.waitForTimeout(900);
+        return page.evaluate(() => window.__logSpinner);
+      };
+
+      let startedAt = new Date(Date.now() - 84 * 60000).toISOString();
+      const { context, page, errors, dialogs } = await openContext(browser, { activeSessionStartedAt: () => startedAt });
+      await page.goto(`${base}/log`);
+      await page.getByText('Another round?', { exact: true }).waitFor({ timeout: 20000 });
+      await page.getByText('End night', { exact: true }).click();
+      await page.getByPlaceholder('How was it? Tag your mates with @').fill('Back in a sec');
+      // Inactive tabs only fade out, so wait a moment rather than for Home's text.
+      await page.getByRole('tab', { name: /^Home/ }).click();
+      await page.waitForTimeout(400);
+      assert.equal(await spinnerAfterTap(page, /^Live night/), false, 'no spinner when coming back to the night');
+      assert.ok(await visible(page, 'Your night'), 'the review step is still open');
+      assert.equal(await page.getByPlaceholder('How was it? Tag your mates with @').inputValue(), 'Back in a sec', 'the caption is kept');
+      ok('coming back to Log mid-night shows it at once, review and caption as they were');
+
+      // The night ends on another phone.
+      await page.getByRole('tab', { name: /^Home/ }).click();
+      startedAt = null;
+      await page.getByRole('tab', { name: /^Live night/ }).click();
+      await page.getByText('Where are you drinking?', { exact: true }).waitFor({ timeout: 10000 });
+      await page.getByRole('tab', { name: /^Home/ }).click();
+      await page.waitForTimeout(400);
+      // The tab may still read Live night until its timer catches up.
+      assert.equal(await spinnerAfterTap(page, /^(Log|Live night)/), false, 'no spinner when coming back to an idle Log');
+      assert.ok(await visible(page, 'Where are you drinking?'), 'the idle Log is shown');
+
+      // A night starts on another phone.
+      await page.getByRole('tab', { name: /^Me/ }).click();
+      startedAt = new Date(Date.now() - 10 * 60000).toISOString();
+      await page.getByRole('tab', { name: /^(Log|Live night)/ }).click();
+      await page.getByText('Another round?', { exact: true }).waitFor({ timeout: 10000 });
+      ok('coming back to Log notices a night ended or started elsewhere');
+      assert.deepEqual(dialogs, [], 'no pop-ups');
       assert.deepEqual(errors, []);
       await context.close();
     }

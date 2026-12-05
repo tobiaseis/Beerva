@@ -5,6 +5,7 @@ import { Search, Send, UserCheck, UserPlus } from 'lucide-react-native';
 import { CachedImage } from '../components/CachedImage';
 import { showAlert } from '../lib/dialogs';
 import { supabase } from '../lib/supabase';
+import { getCurrentUser } from '../lib/authSession';
 import { colors } from '../theme/colors';
 import { radius, spacing } from '../theme/layout';
 import { usePwaParityInsets } from '../theme/usePwaParityInsets';
@@ -101,7 +102,8 @@ export const PeopleScreen = ({ navigation }: any) => {
         setLoading(true);
       }
 
-      const { data: { user } } = await supabase.auth.getUser();
+      // The signed-in user comes from the saved session, without a round trip.
+      const user = await getCurrentUser();
       if (requestId !== fetchRequestId.current) return;
 
       if (!user) {

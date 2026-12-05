@@ -107,7 +107,8 @@
     "qa:navigation": "node scripts/qa/checkNavigation.js",
     "qa:audit": "node scripts/qa/auditScreens.js --strict",
     "qa:screens": "node scripts/qa/captureScreens.js --extra settings",
-    "qa:pwa-updates": "node scripts/qa/checkPwaUpdates.js"
+    "qa:pwa-updates": "node scripts/qa/checkPwaUpdates.js",
+    "qa:tab-switch": "node scripts/qa/measureTabSwitch.js"
   },
   "dependencies": {
     "@expo-google-fonts/big-shoulders-display": "^0.2.3",
