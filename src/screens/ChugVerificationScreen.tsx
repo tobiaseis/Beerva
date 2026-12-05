@@ -11,12 +11,17 @@ import {
 import { useFocusEffect, useNavigation, useRoute } from '@react-navigation/native';
 import { ArrowLeft, CheckCircle2, XCircle } from 'lucide-react-native';
 
+import { ChugProofVideo, type ChugProofVideoHandle } from '../components/ChugProofVideo';
+import { ChugTimingEditor } from '../components/ChugTimingEditor';
 import { createChugProofSignedUrl } from '../lib/chugProofStorage';
 import { formatChugDuration, formatChugStatusLabel } from '../lib/chugAttempts';
 import {
   calculateManualChugDuration,
-  CHUG_MANUAL_PLAYBACK_RATE,
-  getVideoPlaybackTimestampMs,
+  getChugMarkerError,
+  getInitialChugMarkers,
+  moveChugMarker,
+  type ChugMarkerName,
+  type ChugMarkers,
 } from '../lib/chugManualTiming';
 import { supabase } from '../lib/supabase';
 import { colors } from '../theme/colors';
@@ -33,6 +38,8 @@ type ReviewAttempt = {
   timing_source?: 'ai' | 'manual' | 'pending_manual' | string | null;
   expires_at?: string | null;
   confidence_score?: number | null;
+  detected_start_ms?: number | null;
+  detected_end_ms?: number | null;
   video_path?: string | null;
   verifier_note?: string | null;
   sessions?: { pub_name?: string | null } | null;
@@ -44,40 +51,9 @@ type OwnerProfile = {
   avatar_url?: string | null;
 };
 
-type ReviewMode = 'review' | 'reject_options' | 'manual_timing';
+type ReviewMode = 'review' | 'fix_time' | 'confirm_reject';
 
-type WebVideoHandle = {
-  getCurrentTimestampMs: () => number | null;
-  resetAndPlaySlowMotion: () => Promise<void>;
-};
-
-const WebVideo = React.forwardRef<WebVideoHandle, { uri: string }>(({ uri }, ref) => {
-  const videoRef = useRef<any>(null);
-
-  React.useImperativeHandle(ref, () => ({
-    getCurrentTimestampMs: () => getVideoPlaybackTimestampMs(videoRef.current?.currentTime),
-    resetAndPlaySlowMotion: async () => {
-      if (!videoRef.current) return;
-      videoRef.current.currentTime = 0;
-      videoRef.current.playbackRate = CHUG_MANUAL_PLAYBACK_RATE;
-      await videoRef.current.play();
-    },
-  }), []);
-
-  if (Platform.OS !== 'web') return null;
-  return React.createElement('video', {
-    ref: videoRef,
-    src: uri,
-    controls: true,
-    playsInline: true,
-    style: {
-      width: '100%',
-      maxHeight: 360,
-      borderRadius: 8,
-      backgroundColor: '#000',
-    },
-  });
-});
+const NO_MARKERS: ChugMarkers = { startMs: null, endMs: null };
 
 export const ChugVerificationScreen = () => {
   const { screenTopBarPaddingTop } = usePwaParityInsets();
@@ -85,7 +61,7 @@ export const ChugVerificationScreen = () => {
   const route = useRoute<any>();
   const attemptId = route?.params?.attemptId as string | undefined;
   const notificationId = route?.params?.notificationId as string | undefined;
-  const videoRef = useRef<WebVideoHandle | null>(null);
+  const videoRef = useRef<ChugProofVideoHandle | null>(null);
   const [attempt, setAttempt] = useState<ReviewAttempt | null>(null);
   const [ownerProfile, setOwnerProfile] = useState<OwnerProfile | null>(null);
   const [videoUrl, setVideoUrl] = useState<string | null>(null);
@@ -94,12 +70,17 @@ export const ChugVerificationScreen = () => {
   const [reviewing, setReviewing] = useState<'verified' | 'rejected' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [reviewMode, setReviewMode] = useState<ReviewMode>('review');
-  const [manualStartMs, setManualStartMs] = useState<number | null>(null);
-  const [manualEndMs, setManualEndMs] = useState<number | null>(null);
+  const [markers, setMarkers] = useState<ChugMarkers>(NO_MARKERS);
+  const [hintMarkers, setHintMarkers] = useState<ChugMarkers>(NO_MARKERS);
+  const [videoDurationMs, setVideoDurationMs] = useState<number | null>(null);
+  const [playheadMs, setPlayheadMs] = useState(0);
   const [nowMs, setNowMs] = useState(Date.now());
-  const manualDurationMs = calculateManualChugDuration(manualStartMs, manualEndMs);
+  const manualDurationMs = calculateManualChugDuration(markers.startMs, markers.endMs);
   const expiryMs = attempt?.expires_at ? Date.parse(attempt.expires_at) : Number.POSITIVE_INFINITY;
   const reviewExpired = attempt?.status === 'expired' || expiryMs <= nowMs;
+  const needsManualTiming = attempt?.timing_source === 'pending_manual';
+  const canFixTime = Platform.OS === 'web' && Boolean(videoUrl);
+  const hasHint = hintMarkers.startMs !== null && hintMarkers.endMs !== null;
 
   useEffect(() => {
     const timer = setInterval(() => setNowMs(Date.now()), 1000);
@@ -127,6 +108,8 @@ export const ChugVerificationScreen = () => {
           timing_source,
           expires_at,
           confidence_score,
+          detected_start_ms,
+          detected_end_ms,
           video_path,
           verifier_note,
           sessions(pub_name),
@@ -153,13 +136,17 @@ export const ChugVerificationScreen = () => {
       const rowExpired = row.status === 'expired'
         || Boolean(row.expires_at && Date.parse(row.expires_at) <= Date.now());
       setVideoUrl(!rowExpired && row.video_path ? await createChugProofSignedUrl(row.video_path) : null);
-      setReviewMode(
-        row.status === 'unverified' && row.timing_source === 'pending_manual'
-          ? 'manual_timing'
-          : 'review'
-      );
-      setManualStartMs(null);
-      setManualEndMs(null);
+      const hint = getInitialChugMarkers({
+        detectedStartMs: row.detected_start_ms,
+        detectedEndMs: row.detected_end_ms,
+      });
+      setHintMarkers(hint);
+      setMarkers(hint);
+      setVideoDurationMs(null);
+      setPlayheadMs(0);
+      // Opening on the timing tools is safe now: nothing plays until the
+      // verifier presses play.
+      setReviewMode(row.status === 'unverified' && row.timing_source === 'pending_manual' ? 'fix_time' : 'review');
 
       if (notificationId) {
         supabase.from('notifications').update({ read: true }).eq('id', notificationId).then(() => {});
@@ -201,60 +188,43 @@ export const ChugVerificationScreen = () => {
     }
   }, [attemptId, fetchAttempt, note, reviewExpired, reviewing]);
 
-  const restartManualTiming = useCallback(async () => {
-    setManualStartMs(null);
-    setManualEndMs(null);
-    setError(null);
-    try {
-      if (!videoRef.current) {
-        setError('Proof video is unavailable.');
-        return;
-      }
-      await videoRef.current.resetAndPlaySlowMotion();
-    } catch {
-      setError('Could not start slow-motion playback. Use the video controls and try again.');
-    }
+  const showMarker = useCallback((timeMs: number | null) => {
+    if (timeMs === null) return;
+    videoRef.current?.seekTo(timeMs);
+    setPlayheadMs(timeMs);
   }, []);
 
-  const enterManualTiming = useCallback(() => {
-    setReviewMode('manual_timing');
-  }, []);
-
-  useEffect(() => {
-    if (reviewMode !== 'manual_timing' || !videoUrl || reviewExpired) return;
-    restartManualTiming();
-  }, [restartManualTiming, reviewExpired, reviewMode, videoUrl]);
-
-  const captureManualTimestamp = useCallback(() => {
-    const timestampMs = videoRef.current?.getCurrentTimestampMs() ?? null;
-    if (timestampMs === null) {
+  const setMarkerAtPlayhead = useCallback((which: ChugMarkerName) => {
+    const timeMs = videoRef.current?.getCurrentTimeMs() ?? null;
+    if (timeMs === null) {
       setError('Could not read the video position.');
       return;
     }
-
-    if (manualStartMs === null) {
-      setManualStartMs(timestampMs);
-      setManualEndMs(null);
-      setError(null);
-      return;
-    }
-
-    if (calculateManualChugDuration(manualStartMs, timestampMs) === null) {
-      setError('Stop must be after Start and within 15 seconds.');
-      return;
-    }
-
-    setManualEndMs(timestampMs);
     setError(null);
-  }, [manualStartMs]);
+    setMarkers((current) => moveChugMarker(current, which, timeMs, videoDurationMs));
+  }, [videoDurationMs]);
 
-  const approveManualTiming = useCallback(() => {
-    if (manualStartMs === null || manualEndMs === null || manualDurationMs === null) {
-      setError('Record a valid Start and Stop time first.');
+  const nudgeMarker = useCallback((which: ChugMarkerName, deltaMs: number) => {
+    const currentMs = which === 'start' ? markers.startMs : markers.endMs;
+    const next = moveChugMarker(markers, which, (currentMs ?? playheadMs) + deltaMs, videoDurationMs);
+    setMarkers(next);
+    showMarker(which === 'start' ? next.startMs : next.endMs);
+  }, [markers, playheadMs, showMarker, videoDurationMs]);
+
+  const jumpToMarker = useCallback((which: ChugMarkerName) => {
+    showMarker(which === 'start' ? markers.startMs : markers.endMs);
+  }, [markers, showMarker]);
+
+  const verifyWithMarkers = useCallback(() => {
+    const markerError = getChugMarkerError(markers);
+    if (markerError || markers.startMs === null || markers.endMs === null) {
+      setError(markerError || 'Set where the chug starts and ends.');
       return;
     }
-    reviewAttempt('verified', { startMs: manualStartMs, endMs: manualEndMs });
-  }, [manualDurationMs, manualEndMs, manualStartMs, reviewAttempt]);
+    reviewAttempt('verified', { startMs: markers.startMs, endMs: markers.endMs });
+  }, [markers, reviewAttempt]);
+
+  const reviewOpen = attempt?.status === 'unverified' && !reviewExpired;
 
   return (
     <View style={styles.container}>
@@ -283,14 +253,19 @@ export const ChugVerificationScreen = () => {
             {attempt.duration_ms ? (
               <Text style={styles.duration}>{formatChugDuration(attempt.duration_ms)}</Text>
             ) : (
-              <Text style={styles.pendingTiming}>Pending manual timing</Text>
+              <Text style={styles.pendingTiming}>Needs your timing</Text>
             )}
             <Text style={styles.meta}>{formatChugStatusLabel(attempt.status)}</Text>
           </View>
 
           {videoUrl && !reviewExpired ? (
             <View style={styles.videoPanel}>
-              <WebVideo ref={videoRef} uri={videoUrl} />
+              <ChugProofVideo
+                ref={videoRef}
+                uri={videoUrl}
+                onDurationMs={setVideoDurationMs}
+                onTimeMs={setPlayheadMs}
+              />
               {Platform.OS !== 'web' ? (
                 <Text style={styles.meta}>Proof video review is available in the web app for this version.</Text>
               ) : null}
@@ -302,6 +277,21 @@ export const ChugVerificationScreen = () => {
               </Text>
             </View>
           )}
+
+          {reviewOpen && reviewMode === 'fix_time' && canFixTime ? (
+            <View style={styles.decisionPanel}>
+              <Text style={styles.decisionTitle}>{needsManualTiming ? 'Time this chug' : 'Fix the time'}</Text>
+              <ChugTimingEditor
+                markers={markers}
+                playheadMs={playheadMs}
+                videoDurationMs={videoDurationMs}
+                hasHint={hasHint}
+                onSetMarker={setMarkerAtPlayhead}
+                onNudgeMarker={nudgeMarker}
+                onJumpToMarker={jumpToMarker}
+              />
+            </View>
+          ) : null}
 
           <TextInput
             value={note}
@@ -323,82 +313,80 @@ export const ChugVerificationScreen = () => {
             </View>
           ) : null}
 
-          {attempt.status === 'unverified' && !reviewExpired && reviewMode === 'review' ? (
-            <View style={styles.actions}>
+          {reviewOpen && reviewMode === 'review' ? (
+            <View style={styles.decisionPanel}>
+              {!needsManualTiming && attempt.duration_ms ? (
+                <TouchableOpacity
+                  style={[styles.actionButton, styles.approveButton]}
+                  onPress={() => reviewAttempt('verified')}
+                  disabled={Boolean(reviewing)}
+                >
+                  {reviewing === 'verified' ? <ActivityIndicator color={colors.background} /> : <CheckCircle2 color={colors.background} size={18} />}
+                  <Text style={[styles.actionText, styles.approveText]}>Verify {formatChugDuration(attempt.duration_ms)}</Text>
+                </TouchableOpacity>
+              ) : null}
               <TouchableOpacity
                 style={[styles.actionButton, styles.rejectButton]}
-                onPress={() => setReviewMode('reject_options')}
+                onPress={() => setReviewMode('fix_time')}
+                disabled={!canFixTime || Boolean(reviewing)}
+              >
+                <Text style={styles.actionText}>{needsManualTiming ? 'Time this chug' : 'Fix the time'}</Text>
+              </TouchableOpacity>
+              {Platform.OS !== 'web' ? (
+                <Text style={styles.meta}>Manual timing is available in the web app for this version.</Text>
+              ) : null}
+              <TouchableOpacity
+                style={[styles.actionButton, styles.rejectButton]}
+                onPress={() => setReviewMode('confirm_reject')}
                 disabled={Boolean(reviewing)}
               >
                 <XCircle color={colors.text} size={18} />
                 <Text style={styles.actionText}>Reject</Text>
               </TouchableOpacity>
+            </View>
+          ) : null}
+
+          {reviewOpen && reviewMode === 'fix_time' && canFixTime ? (
+            <View style={styles.actions}>
               <TouchableOpacity
-                style={[styles.actionButton, styles.approveButton]}
-                onPress={() => reviewAttempt('verified')}
+                style={[styles.actionButton, styles.rejectButton]}
+                onPress={() => {
+                  setMarkers(hintMarkers);
+                  setError(null);
+                  setReviewMode('review');
+                }}
                 disabled={Boolean(reviewing)}
               >
+                <Text style={styles.actionText}>Back</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.actionButton, styles.approveButton]}
+                onPress={verifyWithMarkers}
+                disabled={manualDurationMs === null || Boolean(reviewing)}
+              >
                 {reviewing === 'verified' ? <ActivityIndicator color={colors.background} /> : <CheckCircle2 color={colors.background} size={18} />}
-                <Text style={[styles.actionText, styles.approveText]}>Verify</Text>
+                <Text style={[styles.actionText, styles.approveText]}>
+                  {manualDurationMs === null ? 'Verify' : `Verify ${formatChugDuration(manualDurationMs)}`}
+                </Text>
               </TouchableOpacity>
             </View>
           ) : null}
 
-          {attempt.status === 'unverified' && !reviewExpired && reviewMode === 'reject_options' ? (
+          {reviewOpen && reviewMode === 'confirm_reject' ? (
             <View style={styles.decisionPanel}>
-              <Text style={styles.decisionTitle}>What needs changing?</Text>
-              <TouchableOpacity
-                style={[styles.actionButton, styles.approveButton]}
-                onPress={enterManualTiming}
-                disabled={Platform.OS !== 'web' || !videoUrl}
-              >
-                <Text style={[styles.actionText, styles.approveText]}>Adjust time</Text>
-              </TouchableOpacity>
-              {Platform.OS !== 'web' ? (
-                <Text style={styles.meta}>Manual timing is available in the web app for this version.</Text>
-              ) : null}
+              <Text style={styles.decisionTitle}>Reject this chug?</Text>
+              <Text style={styles.meta}>
+                It will not count. If only the time is wrong, go back and fix the time instead.
+              </Text>
               <TouchableOpacity
                 style={[styles.actionButton, styles.destructiveButton]}
                 onPress={() => reviewAttempt('rejected')}
                 disabled={Boolean(reviewing)}
               >
                 {reviewing === 'rejected' ? <ActivityIndicator color={colors.text} /> : <XCircle color={colors.text} size={18} />}
-                <Text style={styles.actionText}>Reject chug completely</Text>
+                <Text style={styles.actionText}>Reject chug</Text>
               </TouchableOpacity>
               <TouchableOpacity style={styles.secondaryButton} onPress={() => setReviewMode('review')}>
-                <Text style={styles.secondaryButtonText}>Back</Text>
-              </TouchableOpacity>
-            </View>
-          ) : null}
-
-          {attempt.status === 'unverified' && !reviewExpired && reviewMode === 'manual_timing' ? (
-            <View style={styles.decisionPanel}>
-              <Text style={styles.decisionTitle}>Adjust chug time</Text>
-              <Text style={styles.meta}>Video plays at 0.75x. Mark the exact drinking window.</Text>
-              <TouchableOpacity
-                style={[styles.timingButton, manualStartMs !== null && manualEndMs === null ? styles.stopTimingButton : null]}
-                onPress={captureManualTimestamp}
-                disabled={manualEndMs !== null}
-              >
-                <Text style={styles.timingButtonText}>{manualStartMs === null ? 'Start' : 'Stop'}</Text>
-              </TouchableOpacity>
-              {manualDurationMs !== null ? (
-                <Text style={styles.manualDuration}>{formatChugDuration(manualDurationMs)}</Text>
-              ) : null}
-              {manualDurationMs !== null ? (
-                <TouchableOpacity
-                  style={[styles.actionButton, styles.approveButton]}
-                  onPress={approveManualTiming}
-                  disabled={Boolean(reviewing)}
-                >
-                  {reviewing === 'verified' ? <ActivityIndicator color={colors.background} /> : <CheckCircle2 color={colors.background} size={18} />}
-                  <Text style={[styles.actionText, styles.approveText]}>Approve time</Text>
-                </TouchableOpacity>
-              ) : null}
-              <TouchableOpacity style={styles.secondaryButton} onPress={restartManualTiming}>
-                <Text style={styles.secondaryButtonText}>Re-do timing</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={styles.secondaryButton} onPress={() => setReviewMode('reject_options')}>
                 <Text style={styles.secondaryButtonText}>Back</Text>
               </TouchableOpacity>
             </View>
@@ -558,27 +546,6 @@ const styles = StyleSheet.create({
     ...typography.body,
     color: colors.primary,
     fontWeight: '800',
-  },
-  timingButton: {
-    minHeight: 82,
-    borderRadius: radius.md,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.primary,
-  },
-  stopTimingButton: {
-    backgroundColor: colors.danger,
-  },
-  timingButtonText: {
-    ...typography.h2,
-    color: colors.background,
-    fontWeight: '900',
-  },
-  manualDuration: {
-    ...typography.h1,
-    color: colors.text,
-    textAlign: 'center',
-    fontVariant: ['tabular-nums'],
   },
   actionText: {
     ...typography.body,

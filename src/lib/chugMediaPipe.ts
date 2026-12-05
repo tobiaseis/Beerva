@@ -275,7 +275,7 @@ const seekVideoTo = async (video: HTMLVideoElement, timeSeconds: number) => {
 
 // Files made by MediaRecorder often say their duration is Infinity. Seeking
 // far past the end makes the browser work out the real length.
-const resolveVideoDurationMs = async (video: HTMLVideoElement, knownDurationMs?: number) => {
+export const resolveVideoDurationMs = async (video: HTMLVideoElement, knownDurationMs?: number) => {
   if (Number.isFinite(video.duration) && video.duration > 0) return Math.round(video.duration * 1000);
 
   await withTimeout(
