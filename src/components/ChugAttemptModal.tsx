@@ -14,6 +14,7 @@ import { Beer, Search, Timer, UserCheck, X } from 'lucide-react-native';
 
 import { AppButton } from './AppButton';
 import { AutocompleteInput } from './AutocompleteInput';
+import { ChugCameraView } from './ChugCameraView';
 import { getBeverageOptionSearchText } from '../lib/sessionBeers';
 import {
   CHUG_CONTAINER_TYPE,
@@ -22,6 +23,7 @@ import {
   getChugBeerOptions,
 } from '../lib/chugAttempts';
 import { useBeverageCatalog } from '../lib/beverageCatalogContext';
+import type { SelectedChugVideo } from '../lib/chugProofStorage';
 import { colors } from '../theme/colors';
 import { radius, spacing } from '../theme/layout';
 import { typography } from '../theme/typography';
@@ -66,6 +68,10 @@ type ChugAttemptModalProps = {
   onAccept: () => void;
   onSubmitManualTiming: () => void;
   onSkipAnalysis: () => void;
+  cameraVisible: boolean;
+  onCameraRecorded: (video: SelectedChugVideo) => void;
+  onCameraClose: () => void;
+  onUsePhoneCamera: () => void;
 };
 
 export const ChugAttemptModal = ({
@@ -89,6 +95,10 @@ export const ChugAttemptModal = ({
   onAccept,
   onSubmitManualTiming,
   onSkipAnalysis,
+  cameraVisible,
+  onCameraRecorded,
+  onCameraClose,
+  onUsePhoneCamera,
 }: ChugAttemptModalProps) => {
   const { catalog } = useBeverageCatalog();
   const [beerSearch, setBeerSearch] = useState('');
@@ -115,172 +125,182 @@ export const ChugAttemptModal = ({
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <View style={styles.backdrop}>
-        <View style={styles.sheet}>
-          <View style={styles.header}>
-            <View>
-              <Text style={styles.kicker}>33cl bottle challenge</Text>
-              <Text style={styles.title}>How fast can you chug?</Text>
-            </View>
-            <TouchableOpacity style={styles.closeButton} onPress={onClose} disabled={busy}>
-              <X color={colors.text} size={22} />
-            </TouchableOpacity>
+        {cameraVisible ? (
+          <View style={[styles.sheet, styles.cameraSheet]}>
+            <ChugCameraView
+              onRecorded={onCameraRecorded}
+              onClose={onCameraClose}
+              onUsePhoneCamera={onUsePhoneCamera}
+            />
           </View>
-
-          <ScrollView contentContainerStyle={styles.content}>
-            <View style={styles.guidancePanel}>
-              <Image
-                source={recordingAngleImage}
-                style={styles.guidanceImage}
-                resizeMode="cover"
-                accessibilityLabel="Example of filming a drinker and bottle from a slight side angle"
-              />
-              <View style={styles.guidanceCopy}>
-                <Text style={styles.guidanceTitle}>Best recording angle</Text>
-                <View style={styles.stepList}>
-                  {chugSetupSteps.map((step, index) => (
-                    <View key={step} style={styles.stepRow}>
-                      <Text style={styles.stepNumber}>{index + 1}</Text>
-                      <Text style={styles.stepText}>{step}</Text>
-                    </View>
-                  ))}
-                </View>
+        ) : (
+          <View style={styles.sheet}>
+            <View style={styles.header}>
+              <View>
+                <Text style={styles.kicker}>33cl bottle challenge</Text>
+                <Text style={styles.title}>How fast can you chug?</Text>
               </View>
+              <TouchableOpacity style={styles.closeButton} onPress={onClose} disabled={busy}>
+                <X color={colors.text} size={22} />
+              </TouchableOpacity>
             </View>
 
-            <Text style={styles.ruleText}>Chugs are 33cl bottled beers only for now.</Text>
-
-            <Text style={styles.sectionTitle}>Beer</Text>
-            {selectedBeerName ? (
-              <View style={[styles.optionRow, styles.optionRowActive]}>
-                <Beer color={colors.background} size={18} />
-                <View style={styles.optionText}>
-                  <Text style={[styles.optionTitle, styles.optionTitleActive]}>{selectedBeerName}</Text>
-                  <Text style={[styles.optionMeta, styles.optionMetaActive]}>
-                    {CHUG_REQUIRED_VOLUME} {CHUG_CONTAINER_TYPE} - logged when you save the chug
-                  </Text>
+            <ScrollView contentContainerStyle={styles.content}>
+              <View style={styles.guidancePanel}>
+                <Image
+                  source={recordingAngleImage}
+                  style={styles.guidanceImage}
+                  resizeMode="cover"
+                  accessibilityLabel="Example of filming a drinker and bottle from a slight side angle"
+                />
+                <View style={styles.guidanceCopy}>
+                  <Text style={styles.guidanceTitle}>Best recording angle</Text>
+                  <View style={styles.stepList}>
+                    {chugSetupSteps.map((step, index) => (
+                      <View key={step} style={styles.stepRow}>
+                        <Text style={styles.stepNumber}>{index + 1}</Text>
+                        <Text style={styles.stepText}>{step}</Text>
+                      </View>
+                    ))}
+                  </View>
                 </View>
-                <TouchableOpacity
-                  onPress={onClearBeer}
-                  disabled={busy}
-                  accessibilityRole="button"
-                  accessibilityLabel="Change beer"
-                  style={styles.changeButton}
-                >
-                  <Text style={styles.changeButtonText}>Change</Text>
-                </TouchableOpacity>
               </View>
-            ) : (
-              <AutocompleteInput
-                value={beerSearch}
-                onChangeText={setBeerSearch}
-                onSelectItem={onSelectBeer}
-                data={chugBeerOptions}
-                placeholder="Search bottled beer"
-                icon={<Beer color={colors.textMuted} size={20} />}
-                getSearchText={(beerName) => getBeverageOptionSearchText(beerName, catalog)}
-              />
-            )}
 
-            <Text style={styles.sectionTitle}>Verifier</Text>
-            {mutualFollowers.length === 0 ? (
-              <View style={styles.emptyBox}>
-                <UserCheck color={colors.textMuted} size={22} />
-                <Text style={styles.emptyText}>Add a mutual follower before chug verification.</Text>
-              </View>
-            ) : (
-              <>
-                <View style={styles.searchBox}>
-                  <Search color={colors.textMuted} size={18} />
-                  <TextInput
-                    value={verifierSearch}
-                    onChangeText={setVerifierSearch}
-                    placeholder="Search mutual followers"
-                    placeholderTextColor={colors.textMuted}
-                    style={styles.searchInput}
-                  />
-                </View>
-                {filteredFollowers.map((follower) => (
-                  <TouchableOpacity
-                    key={follower.id}
-                    style={[styles.optionRow, selectedVerifierId === follower.id ? styles.optionRowActive : null]}
-                    onPress={() => onSelectVerifier(follower.id)}
-                    activeOpacity={0.76}
-                  >
-                    <Image
-                      source={{ uri: follower.avatar_url || `https://i.pravatar.cc/150?u=${follower.id}` }}
-                      style={styles.avatar}
-                    />
-                    <Text style={[styles.optionTitle, selectedVerifierId === follower.id ? styles.optionTitleActive : null]}>
-                      {follower.username || 'Someone'}
+              <Text style={styles.ruleText}>Chugs are 33cl bottled beers only for now.</Text>
+
+              <Text style={styles.sectionTitle}>Beer</Text>
+              {selectedBeerName ? (
+                <View style={[styles.optionRow, styles.optionRowActive]}>
+                  <Beer color={colors.background} size={18} />
+                  <View style={styles.optionText}>
+                    <Text style={[styles.optionTitle, styles.optionTitleActive]}>{selectedBeerName}</Text>
+                    <Text style={[styles.optionMeta, styles.optionMetaActive]}>
+                      {CHUG_REQUIRED_VOLUME} {CHUG_CONTAINER_TYPE} - logged when you save the chug
                     </Text>
+                  </View>
+                  <TouchableOpacity
+                    onPress={onClearBeer}
+                    disabled={busy}
+                    accessibilityRole="button"
+                    accessibilityLabel="Change beer"
+                    style={styles.changeButton}
+                  >
+                    <Text style={styles.changeButtonText}>Change</Text>
                   </TouchableOpacity>
-                ))}
-              </>
-            )}
+                </View>
+              ) : (
+                <AutocompleteInput
+                  value={beerSearch}
+                  onChangeText={setBeerSearch}
+                  onSelectItem={onSelectBeer}
+                  data={chugBeerOptions}
+                  placeholder="Search bottled beer"
+                  icon={<Beer color={colors.textMuted} size={20} />}
+                  getSearchText={(beerName) => getBeverageOptionSearchText(beerName, catalog)}
+                />
+              )}
 
-            {error ? <Text style={styles.errorText}>{error}</Text> : null}
+              <Text style={styles.sectionTitle}>Verifier</Text>
+              {mutualFollowers.length === 0 ? (
+                <View style={styles.emptyBox}>
+                  <UserCheck color={colors.textMuted} size={22} />
+                  <Text style={styles.emptyText}>Add a mutual follower before chug verification.</Text>
+                </View>
+              ) : (
+                <>
+                  <View style={styles.searchBox}>
+                    <Search color={colors.textMuted} size={18} />
+                    <TextInput
+                      value={verifierSearch}
+                      onChangeText={setVerifierSearch}
+                      placeholder="Search mutual followers"
+                      placeholderTextColor={colors.textMuted}
+                      style={styles.searchInput}
+                    />
+                  </View>
+                  {filteredFollowers.map((follower) => (
+                    <TouchableOpacity
+                      key={follower.id}
+                      style={[styles.optionRow, selectedVerifierId === follower.id ? styles.optionRowActive : null]}
+                      onPress={() => onSelectVerifier(follower.id)}
+                      activeOpacity={0.76}
+                    >
+                      <Image
+                        source={{ uri: follower.avatar_url || `https://i.pravatar.cc/150?u=${follower.id}` }}
+                        style={styles.avatar}
+                      />
+                      <Text style={[styles.optionTitle, selectedVerifierId === follower.id ? styles.optionTitleActive : null]}>
+                        {follower.username || 'Someone'}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </>
+              )}
 
-            {analysisPreview ? (
-              <View style={styles.resultBox}>
-                <Timer color={colors.primary} size={24} />
-                <View style={styles.optionText}>
-                  <Text style={styles.resultValue}>{formatChugDuration(analysisPreview.durationMs)}</Text>
-                  <Text style={styles.resultMeta}>
-                    Unverified until {selectedVerifier?.username || 'your mate'} reviews it
-                  </Text>
+              {error ? <Text style={styles.errorText}>{error}</Text> : null}
+
+              {analysisPreview ? (
+                <View style={styles.resultBox}>
+                  <Timer color={colors.primary} size={24} />
+                  <View style={styles.optionText}>
+                    <Text style={styles.resultValue}>{formatChugDuration(analysisPreview.durationMs)}</Text>
+                    <Text style={styles.resultMeta}>
+                      Unverified until {selectedVerifier?.username || 'your mate'} reviews it
+                    </Text>
+                  </View>
+                </View>
+              ) : null}
+            </ScrollView>
+
+            <View style={styles.footer}>
+              {analysisPreview ? (
+                <>
+                  <TouchableOpacity style={styles.secondaryButton} onPress={onRetry} disabled={busy}>
+                    <Text style={styles.secondaryButtonText}>Retry</Text>
+                  </TouchableOpacity>
+                  <View style={styles.primaryWrap}>
+                    <AppButton label="Accept Attempt" onPress={onAccept} loading={busy} disabled={!canAccept} />
+                  </View>
+                </>
+              ) : needsManualTiming ? (
+                <>
+                  <TouchableOpacity style={styles.secondaryButton} onPress={onRetry} disabled={busy}>
+                    <Text style={styles.secondaryButtonText}>Try again</Text>
+                  </TouchableOpacity>
+                  <View style={styles.primaryWrap}>
+                    <AppButton
+                      label="Send for manual timing"
+                      onPress={onSubmitManualTiming}
+                      loading={busy}
+                      disabled={!canSubmitManualTiming}
+                    />
+                  </View>
+                </>
+              ) : (
+                <AppButton label="Record Chug" onPress={onRecord} loading={busy} disabled={!canRecord} />
+              )}
+            </View>
+
+            {analyzing ? (
+              <View style={styles.analysisOverlay}>
+                <ActivityIndicator color={colors.primary} size="large" />
+                <Text style={styles.analysisTitle}>Your chug is being analyzed. Be patient...</Text>
+                {typeof analysisProgress === 'number' ? (
+                  <Text style={styles.analysisProgress}>{Math.round(analysisProgress * 100)}%</Text>
+                ) : null}
+                <Text style={styles.analysisHint}>Taking too long? Send the video to your mate for manual timing.</Text>
+                <View style={styles.analysisActions}>
+                  <AppButton
+                    label="Skip ML and send"
+                    onPress={onSkipAnalysis}
+                    loading={skipAnalysisBusy}
+                    variant="secondary"
+                  />
                 </View>
               </View>
             ) : null}
-          </ScrollView>
-
-          <View style={styles.footer}>
-            {analysisPreview ? (
-              <>
-                <TouchableOpacity style={styles.secondaryButton} onPress={onRetry} disabled={busy}>
-                  <Text style={styles.secondaryButtonText}>Retry</Text>
-                </TouchableOpacity>
-                <View style={styles.primaryWrap}>
-                  <AppButton label="Accept Attempt" onPress={onAccept} loading={busy} disabled={!canAccept} />
-                </View>
-              </>
-            ) : needsManualTiming ? (
-              <>
-                <TouchableOpacity style={styles.secondaryButton} onPress={onRetry} disabled={busy}>
-                  <Text style={styles.secondaryButtonText}>Try again</Text>
-                </TouchableOpacity>
-                <View style={styles.primaryWrap}>
-                  <AppButton
-                    label="Send for manual timing"
-                    onPress={onSubmitManualTiming}
-                    loading={busy}
-                    disabled={!canSubmitManualTiming}
-                  />
-                </View>
-              </>
-            ) : (
-              <AppButton label="Record Chug" onPress={onRecord} loading={busy} disabled={!canRecord} />
-            )}
           </View>
-
-          {analyzing ? (
-            <View style={styles.analysisOverlay}>
-              <ActivityIndicator color={colors.primary} size="large" />
-              <Text style={styles.analysisTitle}>Your chug is being analyzed. Be patient...</Text>
-              {typeof analysisProgress === 'number' ? (
-                <Text style={styles.analysisProgress}>{Math.round(analysisProgress * 100)}%</Text>
-              ) : null}
-              <Text style={styles.analysisHint}>Taking too long? Send the video to your mate for manual timing.</Text>
-              <View style={styles.analysisActions}>
-                <AppButton
-                  label="Skip ML and send"
-                  onPress={onSkipAnalysis}
-                  loading={skipAnalysisBusy}
-                  variant="secondary"
-                />
-              </View>
-            </View>
-          ) : null}
-        </View>
+        )}
       </View>
     </Modal>
   );
@@ -300,6 +320,10 @@ const styles = StyleSheet.create({
     borderTopRightRadius: radius.lg,
     borderWidth: 1,
     borderColor: colors.borderSoft,
+  },
+  cameraSheet: {
+    height: '92%',
+    overflow: 'hidden',
   },
   header: {
     flexDirection: 'row',

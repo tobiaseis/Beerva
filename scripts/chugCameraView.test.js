@@ -4,6 +4,8 @@ const path = require('node:path');
 
 const read = (file) => fs.readFileSync(path.resolve(__dirname, '..', file), 'utf8');
 const view = read('src/components/ChugCameraView.tsx');
+const modal = read('src/components/ChugAttemptModal.tsx');
+const hook = read('src/lib/useChugAttemptFlow.ts');
 const analyzer = read('src/lib/chugMediaPipe.ts');
 
 // The camera view.
@@ -20,6 +22,21 @@ assert.match(view, /if \(starting \|\| cameraError \|\| recording\) return;/, 'f
 assert.match(view, /detectChugFraming\(preview\)/, 'framing tips should come from the analyzer');
 assert.match(view, /Use phone camera app/, 'there should always be a way back to the phone camera app');
 assert.match(view, /accessibilityLabel=\{recording \? 'Stop recording' : 'Start recording'\}/, 'the record button should be labelled');
+
+// The modal swaps its form for the camera.
+assert.match(modal, /\{cameraVisible \? \(\s*<View style=\{\[styles\.sheet, styles\.cameraSheet\]\}>\s*<ChugCameraView/, 'the modal should show the camera in its sheet');
+for (const prop of ['onRecorded={onCameraRecorded}', 'onClose={onCameraClose}', 'onUsePhoneCamera={onUsePhoneCamera}']) {
+  assert.ok(modal.includes(prop), `the modal should pass ${prop}`);
+}
+
+// The flow picks the camera and checks what it records.
+assert.match(hook, /if \(Platform\.OS === 'web' && isChugCameraSupported\(\)\) \{\s*clearPreviousRecording\(\);\s*setChugCameraVisible\(true\);\s*return;\s*\}\s*await recordWithPhoneCamera\(\);/, 'web should record in the page when it can');
+assert.match(hook, /const sizeError = getChugVideoSizeError\(video\.blob\?\.size\);/, 'in-app recordings should be size checked');
+assert.match(hook, /setChugCameraVisible\(false\);\s*await recordWithPhoneCamera\(\);/, 'the phone camera app should stay available');
+assert.match(hook, /setChugCameraVisible\(false\);\s*setMutualFollowers\(\[\]\);/, 'a reset should close the camera');
+for (const prop of ['cameraVisible: chugCameraVisible', 'onCameraRecorded: acceptCameraRecording', 'onUsePhoneCamera: switchToPhoneCamera']) {
+  assert.ok(hook.includes(prop), `the hook should wire ${prop}`);
+}
 
 // Framing uses the same detectors as analysis.
 assert.match(analyzer, /export const detectChugFraming = async \(preview: HTMLVideoElement\)/, 'the analyzer should offer a framing check');

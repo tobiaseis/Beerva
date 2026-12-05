@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { Platform } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 
 import { CHUG_CONTAINER_TYPE, CHUG_REQUIRED_VOLUME, CHUG_VIDEO_MAX_SECONDS } from './chugAttempts';
+import { isChugCameraSupported } from './chugCameraRecorder';
 import { analyzeChugVideo, preloadChugAnalysis } from './chugMediaPipe';
 import { loadMutualFollowers, MutualFollowerProfile } from './chugMutualFollowers';
 import {
@@ -10,6 +12,7 @@ import {
   SelectedChugVideo,
   uploadChugProofVideo,
 } from './chugProofStorage';
+import { getChugVideoSizeError } from './chugVideoFormat';
 import { showAlert } from './dialogs';
 import { hapticError, hapticSuccess } from './haptics';
 import type { SessionBeer } from './sessionBeers';
@@ -58,6 +61,7 @@ export const useChugAttemptFlow = ({
   const [chugAnalysisPreview, setChugAnalysisPreview] = useState<ChugAnalysisPreview | null>(null);
   const [chugTimingHint, setChugTimingHint] = useState<ChugTimingHint | null>(null);
   const [chugVideo, setChugVideo] = useState<SelectedChugVideo | null>(null);
+  const [chugCameraVisible, setChugCameraVisible] = useState(false);
   const [mutualFollowers, setMutualFollowers] = useState<MutualFollowerProfile[]>([]);
   const chugAnalysisRunRef = useRef(0);
 
@@ -75,6 +79,7 @@ export const useChugAttemptFlow = ({
     setChugAnalysisPreview(null);
     setChugTimingHint(null);
     setChugVideo(null);
+    setChugCameraVisible(false);
     setMutualFollowers([]);
     chugAnalysisRunRef.current += 1;
   }, []);
@@ -158,15 +163,25 @@ export const useChugAttemptFlow = ({
     }
   };
 
-  const recordChugVideo = async () => {
-    if (!sessionId || !chugSelectedBeerName || !chugSelectedVerifierId || chugBusy || chugSkippingAnalysis) return;
+  const canStartRecording = () => Boolean(
+    sessionId && chugSelectedBeerName && chugSelectedVerifierId && !chugBusy && !chugSkippingAnalysis
+  );
 
-    setChugBusy(true);
+  const clearPreviousRecording = () => {
     setChugError(null);
     setChugAnalysisPreview(null);
     setChugTimingHint(null);
     setChugNeedsManualTiming(false);
     setChugVideo(null);
+  };
+
+  // The phone's own camera app: expo-image-picker on native, and a file input
+  // with capture on the web.
+  const recordWithPhoneCamera = async () => {
+    if (!canStartRecording()) return;
+
+    setChugBusy(true);
+    clearPreviousRecording();
 
     let preparedVideo: SelectedChugVideo | null = null;
     try {
@@ -195,6 +210,33 @@ export const useChugAttemptFlow = ({
     }
 
     await analyzeRecordedChug(preparedVideo);
+  };
+
+  // On the web, record in the page when the browser can: tips on framing,
+  // a time limit and small files. Otherwise use the phone camera app.
+  const recordChugVideo = async () => {
+    if (!canStartRecording()) return;
+    if (Platform.OS === 'web' && isChugCameraSupported()) {
+      clearPreviousRecording();
+      setChugCameraVisible(true);
+      return;
+    }
+    await recordWithPhoneCamera();
+  };
+
+  const acceptCameraRecording = async (video: SelectedChugVideo) => {
+    setChugCameraVisible(false);
+    const sizeError = getChugVideoSizeError(video.blob?.size);
+    if (sizeError) {
+      setChugError(sizeError);
+      return;
+    }
+    await analyzeRecordedChug(video);
+  };
+
+  const switchToPhoneCamera = async () => {
+    setChugCameraVisible(false);
+    await recordWithPhoneCamera();
   };
 
   const saveChugAttempt = async (
@@ -338,6 +380,10 @@ export const useChugAttemptFlow = ({
       onAccept: acceptChugAttempt,
       onSubmitManualTiming: sendChugForManualTiming,
       onSkipAnalysis: skipChugAnalysis,
+      cameraVisible: chugCameraVisible,
+      onCameraRecorded: acceptCameraRecording,
+      onCameraClose: () => setChugCameraVisible(false),
+      onUsePhoneCamera: switchToPhoneCamera,
     },
   };
 };
