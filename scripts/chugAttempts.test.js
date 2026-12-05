@@ -41,6 +41,7 @@ const {
   getChugBeerOptions,
   getFastestVisibleChugAttempt,
   getChugStatSubtitle,
+  getEffectiveChugStatus,
   getVisibleChugStat,
   isBottleChugEligibleBeer,
   mapChugAttemptRow,
@@ -94,6 +95,25 @@ assert.equal(getVisibleChugStat([expiredAttempt]).kind, 'expired');
 assert.equal(getVisibleChugStat([expiredAttempt, pendingAttempt]).kind, 'pending_manual');
 assert.equal(getVisibleChugStat([expiredAttempt, pendingAttempt, ...attempts]).kind, 'timed');
 assert.equal(getFastestVisibleChugAttempt([expiredAttempt, ...attempts]).id, 'fast');
+
+// An open attempt past its deadline counts as expired before the sweep runs.
+const reviewNow = Date.parse('2026-06-03T12:00:00Z');
+const overduePending = { ...pendingAttempt, id: 'overdue-pending', expiresAt: '2026-06-02T12:00:00Z' };
+const openPending = { ...pendingAttempt, id: 'open-pending', expiresAt: '2026-06-04T12:00:00Z' };
+const overdueTimed = {
+  id: 'overdue-timed',
+  sessionId: 's1',
+  status: 'unverified',
+  timingSource: 'ai',
+  durationMs: 2000,
+  expiresAt: '2026-06-02T12:00:00Z',
+};
+assert.equal(getEffectiveChugStatus(overduePending, reviewNow), 'expired');
+assert.equal(getEffectiveChugStatus(openPending, reviewNow), 'unverified');
+assert.equal(getEffectiveChugStatus({ status: 'verified', expiresAt: '2026-06-02T12:00:00Z' }, reviewNow), 'verified', 'a reviewed attempt never expires');
+assert.equal(getVisibleChugStat([overduePending], reviewNow).kind, 'expired', 'an overdue pending attempt shows as expired');
+assert.equal(getVisibleChugStat([openPending], reviewNow).kind, 'pending_manual');
+assert.equal(getVisibleChugStat([overdueTimed, attempts[0]], reviewNow).attempt.id, 'slow', 'an overdue unreviewed time is not the fastest chug');
 
 assert.deepEqual(
   mapChugAttemptRow({

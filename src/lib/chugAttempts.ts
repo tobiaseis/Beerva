@@ -98,15 +98,30 @@ export const getChugStatSubtitle = (attempt: Pick<SessionChugAttempt, 'status' |
   return `${volume} ${container} - ${formatChugStatusLabel(attempt.status)}`;
 };
 
-export const getFastestVisibleChugAttempt = <T extends Pick<SessionChugAttempt, 'status' | 'durationMs'>>(
-  attempts: T[] = []
+type ChugDeadlineFields = Pick<SessionChugAttempt, 'status'> & { expiresAt?: string | null };
+
+// The expiry sweep runs every 15 minutes, so an open attempt can still say
+// 'unverified' for a while after its deadline. Treat it as expired already.
+export const getEffectiveChugStatus = (
+  attempt: ChugDeadlineFields,
+  nowMs = Date.now()
+): ChugVerificationStatus => {
+  if (attempt.status !== 'unverified' || !attempt.expiresAt) return attempt.status;
+  const deadlineMs = Date.parse(attempt.expiresAt);
+  return Number.isFinite(deadlineMs) && deadlineMs <= nowMs ? 'expired' : 'unverified';
+};
+
+export const getFastestVisibleChugAttempt = <T extends Pick<SessionChugAttempt, 'status' | 'durationMs'> & { expiresAt?: string | null }>(
+  attempts: T[] = [],
+  nowMs = Date.now()
 ) => {
   return [...attempts]
-    .filter((attempt) => (
-      (attempt.status === 'verified' || attempt.status === 'unverified')
-      && typeof attempt.durationMs === 'number'
-      && attempt.durationMs > 0
-    ))
+    .filter((attempt) => {
+      const status = getEffectiveChugStatus(attempt, nowMs);
+      return (status === 'verified' || status === 'unverified')
+        && typeof attempt.durationMs === 'number'
+        && attempt.durationMs > 0;
+    })
     .sort((a, b) => (a.durationMs || 0) - (b.durationMs || 0))[0] || null;
 };
 
@@ -116,17 +131,18 @@ export type VisibleChugStat =
   | { kind: 'expired'; attempt: SessionChugAttempt };
 
 export const getVisibleChugStat = (
-  attempts: SessionChugAttempt[] = []
+  attempts: SessionChugAttempt[] = [],
+  nowMs = Date.now()
 ): VisibleChugStat | null => {
-  const fastest = getFastestVisibleChugAttempt(attempts);
+  const fastest = getFastestVisibleChugAttempt(attempts, nowMs);
   if (fastest) return { kind: 'timed', attempt: fastest };
 
   const pendingManual = attempts.find((attempt) => (
-    attempt.status === 'unverified' && attempt.timingSource === 'pending_manual'
+    getEffectiveChugStatus(attempt, nowMs) === 'unverified' && attempt.timingSource === 'pending_manual'
   ));
   if (pendingManual) return { kind: 'pending_manual', attempt: pendingManual };
 
-  const expired = attempts.find((attempt) => attempt.status === 'expired');
+  const expired = attempts.find((attempt) => getEffectiveChugStatus(attempt, nowMs) === 'expired');
   return expired ? { kind: 'expired', attempt: expired } : null;
 };
 
