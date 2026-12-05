@@ -228,8 +228,10 @@ $$;
 revoke execute on function public.run_chug_proof_maintenance() from public, anon, authenticated;
 grant execute on function public.run_chug_proof_maintenance() to service_role;
 
--- Every 15 minutes, like the native push receipt check. The old every-minute
--- job was removed because it exhausted the connection pool.
+-- Every 15 minutes, like the native push receipt check, but at minutes 7, 22,
+-- 37 and 52 so it does not start together with the jobs that run on the
+-- quarter hour. The old every-minute job was removed because it exhausted the
+-- connection pool.
 do $$
 begin
   if exists (select 1 from cron.job where jobname = 'beerva-expire-chug-attempts') then
@@ -241,7 +243,7 @@ begin
 
   perform cron.schedule(
     'beerva-chug-proof-maintenance',
-    '*/15 * * * *',
+    '7-59/15 * * * *',
     $job$select public.run_chug_proof_maintenance();$job$
   );
 end;

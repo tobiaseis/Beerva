@@ -19,7 +19,7 @@ try {
 }
 
 const repo = process.argv[2] || path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-const MIGRATION = '20261205120000_queue_chug_proof_cleanup.sql';
+const MIGRATION = '20261205130000_queue_chug_proof_cleanup.sql';
 
 // Just enough of the real schema, plus stand-ins for pg_cron, pg_net and Vault
 // that record what the migration asks of them.
@@ -194,7 +194,7 @@ console.log('ok  signed-in users cannot read the queue or run the sweep');
 // --- The scheduled job replaces the old one and wakes the function only when needed.
 assert.deepEqual(
   (await db.query('select jobname, schedule, command from cron.job')).rows,
-  [{ jobname: 'beerva-chug-proof-maintenance', schedule: '*/15 * * * *', command: 'select public.run_chug_proof_maintenance();' }]
+  [{ jobname: 'beerva-chug-proof-maintenance', schedule: '7-59/15 * * * *', command: 'select public.run_chug_proof_maintenance();' }]
 );
 await db.exec('select public.run_chug_proof_maintenance()');
 const requests = (await db.query('select url, headers from net.requests')).rows;
@@ -204,6 +204,6 @@ assert.equal(requests[0].headers['x-beerva-webhook-secret'], 'webhook-secret');
 await db.exec('delete from public.chug_proof_deletions; delete from net.requests;');
 await db.exec('select public.run_chug_proof_maintenance()');
 assert.equal((await db.query('select * from net.requests')).rows.length, 0);
-console.log('ok  every 15 minutes, and the Edge Function is called only when files are queued');
+console.log('ok  every 15 minutes, off the quarter hour, and the Edge Function is called only when files are queued');
 
 console.log('chug proof clean-up checks passed');

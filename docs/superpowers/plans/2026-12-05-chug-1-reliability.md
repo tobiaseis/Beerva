@@ -77,7 +77,7 @@
 | `src/screens/RecordScreen.tsx` | modify | Uses the hook; says how to log and remove the chug beer |
 | `src/screens/EditSessionScreen.tsx` | modify | The same |
 | `scripts/chugRecordScreen.test.js`, `scripts/chugEditSession.test.js` | modify | Checks that moved to the hook test are dropped |
-| `supabase/migrations/20261205120000_queue_chug_proof_cleanup.sql` | new | Deletion queue, review and expiry functions, maintenance job |
+| `supabase/migrations/20261205130000_queue_chug_proof_cleanup.sql` | new | Deletion queue, review and expiry functions, maintenance job |
 | `scripts/sql/chugProofCleanup.check.mjs` | new | The migration on PGlite |
 | `supabase/functions/cleanup-chug-proofs/index.ts` | new | Deletes queued files through the Storage API |
 | `supabase/config.toml` | modify | The function takes the webhook secret, not a user token |
@@ -2466,7 +2466,7 @@ MSG
 ### Task 5: Queue proof deletions in the database
 
 **Files:**
-- Create: `supabase/migrations/20261205120000_queue_chug_proof_cleanup.sql`
+- Create: `supabase/migrations/20261205130000_queue_chug_proof_cleanup.sql`
 - Test: `scripts/sql/chugProofCleanup.check.mjs`
 
 One migration does all of this:
@@ -2503,7 +2503,7 @@ try {
 }
 
 const repo = process.argv[2] || path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-const MIGRATION = '20261205120000_queue_chug_proof_cleanup.sql';
+const MIGRATION = '20261205130000_queue_chug_proof_cleanup.sql';
 
 // Just enough of the real schema, plus stand-ins for pg_cron, pg_net and Vault
 // that record what the migration asks of them.
@@ -2678,7 +2678,7 @@ console.log('ok  signed-in users cannot read the queue or run the sweep');
 // --- The scheduled job replaces the old one and wakes the function only when needed.
 assert.deepEqual(
   (await db.query('select jobname, schedule, command from cron.job')).rows,
-  [{ jobname: 'beerva-chug-proof-maintenance', schedule: '*/15 * * * *', command: 'select public.run_chug_proof_maintenance();' }]
+  [{ jobname: 'beerva-chug-proof-maintenance', schedule: '7-59/15 * * * *', command: 'select public.run_chug_proof_maintenance();' }]
 );
 await db.exec('select public.run_chug_proof_maintenance()');
 const requests = (await db.query('select url, headers from net.requests')).rows;
@@ -2688,7 +2688,7 @@ assert.equal(requests[0].headers['x-beerva-webhook-secret'], 'webhook-secret');
 await db.exec('delete from public.chug_proof_deletions; delete from net.requests;');
 await db.exec('select public.run_chug_proof_maintenance()');
 assert.equal((await db.query('select * from net.requests')).rows.length, 0);
-console.log('ok  every 15 minutes, and the Edge Function is called only when files are queued');
+console.log('ok  every 15 minutes, off the quarter hour, and the Edge Function is called only when files are queued');
 
 console.log('chug proof clean-up checks passed');
 ```
@@ -2696,11 +2696,11 @@ console.log('chug proof clean-up checks passed');
 - [ ] **Step 2: Run it to see it fail**
 
 Run: `node scripts/sql/chugProofCleanup.check.mjs`
-Expected: FAIL with `Error: ENOENT: no such file or directory, open '<repo>/supabase/migrations/20261205120000_queue_chug_proof_cleanup.sql'`.
+Expected: FAIL with `Error: ENOENT: no such file or directory, open '<repo>/supabase/migrations/20261205130000_queue_chug_proof_cleanup.sql'`.
 
 - [ ] **Step 3: Write the migration**
 
-Create `supabase/migrations/20261205120000_queue_chug_proof_cleanup.sql`:
+Create `supabase/migrations/20261205130000_queue_chug_proof_cleanup.sql`:
 
 ```sql
 -- Chug proof videos are now deleted through the Storage API, never with SQL.
@@ -2933,8 +2933,10 @@ $$;
 revoke execute on function public.run_chug_proof_maintenance() from public, anon, authenticated;
 grant execute on function public.run_chug_proof_maintenance() to service_role;
 
--- Every 15 minutes, like the native push receipt check. The old every-minute
--- job was removed because it exhausted the connection pool.
+-- Every 15 minutes, like the native push receipt check, but at minutes 7, 22,
+-- 37 and 52 so it does not start together with the jobs that run on the
+-- quarter hour. The old every-minute job was removed because it exhausted the
+-- connection pool.
 do $$
 begin
   if exists (select 1 from cron.job where jobname = 'beerva-expire-chug-attempts') then
@@ -2946,7 +2948,7 @@ begin
 
   perform cron.schedule(
     'beerva-chug-proof-maintenance',
-    '*/15 * * * *',
+    '7-59/15 * * * *',
     $job$select public.run_chug_proof_maintenance();$job$
   );
 end;
@@ -2963,7 +2965,7 @@ Expected: PASS, ending with `chug proof clean-up checks passed`.
 - [ ] **Step 5: Commit**
 
 ```bash
-git add supabase/migrations/20261205120000_queue_chug_proof_cleanup.sql \
+git add supabase/migrations/20261205130000_queue_chug_proof_cleanup.sql \
   scripts/sql/chugProofCleanup.check.mjs
 git commit -q -F - <<'MSG'
 fix(chug): queue proof deletions and run expiry every 15 minutes
@@ -2997,7 +2999,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const read = (relativePath) => fs.readFileSync(path.resolve(__dirname, '..', relativePath), 'utf8');
-const migration = read('supabase/migrations/20261205120000_queue_chug_proof_cleanup.sql');
+const migration = read('supabase/migrations/20261205130000_queue_chug_proof_cleanup.sql');
 const edgeFunction = read('supabase/functions/cleanup-chug-proofs/index.ts');
 const config = read('supabase/config.toml');
 
@@ -3008,7 +3010,7 @@ assert.match(migration, /create or replace function public\.review_chug_attempt\
 assert.match(migration, /perform public\.queue_chug_proof_deletion\(array\[attempt\.video_path, attempt\.thumbnail_path\]\)/, 'a review should queue its proof');
 assert.match(migration, /create or replace function public\.expire_stale_chug_attempts\(\)/, 'the expiry sweep should be redefined');
 assert.match(migration, /cron\.unschedule\('beerva-expire-chug-attempts'\)/, 'the old every-minute job should be removed');
-assert.match(migration, /cron\.schedule\(\s*'beerva-chug-proof-maintenance',\s*'\*\/15 \* \* \* \*'/, 'maintenance should run every 15 minutes');
+assert.match(migration, /cron\.schedule\(\s*'beerva-chug-proof-maintenance',\s*'7-59\/15 \* \* \* \*'/, 'maintenance should run every 15 minutes, off the quarter hour');
 assert.match(migration, /functions\/v1\/cleanup-chug-proofs/, 'maintenance should call the clean-up Edge Function');
 
 assert.match(edgeFunction, /\.storage\.from\(CHUG_VIDEO_BUCKET\)\.remove\(paths\)/, 'the Edge Function should delete through the Storage API');
@@ -3213,11 +3215,11 @@ Do not merge to master. Report to the user and ask before merging.
 - [ ] **Step 7: Tell the user the rollout**
 
 These are the user's to run after a merge:
-- `npx supabase db push`, which applies `20261205120000_queue_chug_proof_cleanup.sql`
+- `npx supabase db push`, which applies `20261205130000_queue_chug_proof_cleanup.sql`
 - `npx supabase functions deploy cleanup-chug-proofs --project-ref yzrfihijpusvjypypnip`
 
 Then check it once in the SQL editor:
-- `select jobname, schedule from cron.job where jobname = 'beerva-chug-proof-maintenance';` shows one row, `*/15 * * * *`.
+- `select jobname, schedule from cron.job where jobname = 'beerva-chug-proof-maintenance';` shows one row, `7-59/15 * * * *`.
 - After a review, `select count(*) from public.chug_proof_deletions;` drops back to 0 within 15 minutes, and the file is gone from the `chug_videos` bucket.
 
 Two follow-ups to mention:
