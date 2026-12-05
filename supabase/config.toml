@@ -11,3 +11,6 @@ verify_jwt = false
 
 [functions.check-native-push-receipts]
 verify_jwt = false
+
+[functions.cleanup-chug-proofs]
+verify_jwt = false
