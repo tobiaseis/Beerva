@@ -12,6 +12,8 @@ export type SelectedChugVideo = {
   file?: File;
   mimeType?: string;
   fileName?: string;
+  // Known length for in-app recordings, whose files report Infinity.
+  durationMs?: number;
 };
 
 const cleanPathSegment = (segment: string) => segment.replace(/[^a-zA-Z0-9_-]/g, '');
