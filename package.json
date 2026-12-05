@@ -12,6 +12,7 @@
     "build:web": "expo export --platform web && node scripts/versionServiceWorker.js",
     "preview:web": "node scripts/serve-dist.js",
     "test:stats": "node scripts/profileStats.test.js",
+    "test:profile-history": "node scripts/profileHistoryRpc.test.js",
     "test:streak-flame": "node scripts/streakFlame.test.js",
     "test:roulette": "node scripts/pubRoulette.test.js",
     "test:notifications": "node scripts/notifications.test.js",

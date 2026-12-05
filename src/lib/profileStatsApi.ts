@@ -1,5 +1,6 @@
 import { supabase } from './supabase';
-import { calculateStats, calculateTopPubVisits, emptyStats, getVolumeMl, ProfileSessionStatsRow, Stats, TopPubVisit } from './profileStats';
+import { calculateStats, calculateTopPubVisits, emptyStats, getVolumeMl, ProfileSessionStatsRow, rankTopPubVisits, Stats, TopPubVisit } from './profileStats';
+import { getCurrentTimezone } from './timezone';
 
 type ProfileStatsRpcRow = {
   total_pints?: number | null;
@@ -181,7 +182,58 @@ const rowToPints = (row: Pick<ProfileSessionStatsRow, 'volume' | 'quantity'>) =>
   return (getVolumeMl(row.volume) * quantity) / 568;
 };
 
+// The last 12 months that have drinks, oldest first, rounded to 0.1 pint.
+const toPintTimeline = (pintsByMonth: Map<string, number>): PintTimelinePoint[] => (
+  Array.from(pintsByMonth.entries())
+    .sort(([a], [b]) => a.localeCompare(b))
+    .slice(-12)
+    .map(([key, pints]) => ({
+      key,
+      label: getMonthLabel(key),
+      pints: Math.round(pints * 10) / 10,
+    }))
+);
+
+const isMonthKey = (value: unknown): value is string => (
+  typeof value === 'string' && /^\d{4}-\d{2}$/.test(value)
+);
+
+const isFiniteNumber = (value: unknown): value is number => (
+  typeof value === 'number' && Number.isFinite(value)
+);
+
+const describeError = (error: unknown) => (
+  (error as { message?: string } | null)?.message || String(error)
+);
+
+type PintTimelineRpcRow = { month_key: string; pints: number };
+
+const isPintTimelineRpcRow = (row: any): row is PintTimelineRpcRow => (
+  Boolean(row) && isMonthKey(row.month_key) && isFiniteNumber(row.pints)
+);
+
+// Pints per month, added up on the server (get_profile_pint_timeline), so the
+// app no longer downloads every drink. If that function is missing (not
+// migrated yet), fails, or answers in an unexpected shape, the drinks are
+// added up here as before.
 export const fetchPintTimeline = async (userId: string): Promise<PintTimelinePoint[]> => {
+  try {
+    const { data, error } = await supabase.rpc('get_profile_pint_timeline', {
+      target_user_id: userId,
+      client_timezone: getCurrentTimezone(),
+    });
+    if (error) throw error;
+    if (!Array.isArray(data) || !data.every(isPintTimelineRpcRow)) {
+      throw new Error('Unexpected pint timeline response');
+    }
+    return toPintTimeline(new Map(data.map((row) => [row.month_key, row.pints])));
+  } catch (error) {
+    console.warn('Pint timeline RPC unavailable, adding up drinks instead:', describeError(error));
+    return fetchPintTimelineFromDrinks(userId);
+  }
+};
+
+const fetchPintTimelineFromDrinks = async (userId: string): Promise<PintTimelinePoint[]> => {
   const { data, error } = await supabase
     .from('session_beers')
     .select(`
@@ -223,17 +275,50 @@ export const fetchPintTimeline = async (userId: string): Promise<PintTimelinePoi
     return acc;
   }, new Map<string, number>());
 
-  return Array.from(byMonth.entries())
-    .sort(([a], [b]) => a.localeCompare(b))
-    .slice(-12)
-    .map(([key, pints]) => ({
-      key,
-      label: getMonthLabel(key),
-      pints: Math.round(pints * 10) / 10,
-    }));
+  return toPintTimeline(byMonth);
 };
 
+type PubVisitRpcRow = {
+  pub_key: string;
+  pub_id: string | null;
+  pub_name: string | null;
+  visit_count: number;
+};
+
+const isPubVisitRpcRow = (row: any): row is PubVisitRpcRow => (
+  Boolean(row)
+  && typeof row.pub_key === 'string'
+  && row.pub_key.length > 0
+  && (row.pub_id === null || typeof row.pub_id === 'string')
+  && (row.pub_name === null || typeof row.pub_name === 'string')
+  && Number.isInteger(row.visit_count)
+  && row.visit_count >= 0
+);
+
+// Nights per pub, counted on the server (get_profile_pub_visits), ranked here
+// the same way as before. Falls back to counting every drink here, as before,
+// if that function is missing, fails, or answers in an unexpected shape.
 export const fetchTopPubVisits = async (userId: string): Promise<TopPubVisit[]> => {
+  try {
+    const { data, error } = await supabase.rpc('get_profile_pub_visits', {
+      target_user_id: userId,
+    });
+    if (error) throw error;
+    if (!Array.isArray(data) || !data.every(isPubVisitRpcRow)) {
+      throw new Error('Unexpected pub visits response');
+    }
+    return rankTopPubVisits(data.map((row) => ({
+      id: row.pub_id || row.pub_key,
+      name: row.pub_name?.trim() || 'Unknown pub',
+      visitCount: row.visit_count,
+    })));
+  } catch (error) {
+    console.warn('Pub visits RPC unavailable, counting drinks instead:', describeError(error));
+    return fetchTopPubVisitsFromDrinks(userId);
+  }
+};
+
+const fetchTopPubVisitsFromDrinks = async (userId: string): Promise<TopPubVisit[]> => {
   const { data, error } = await supabase
     .from('session_beers')
     .select(`

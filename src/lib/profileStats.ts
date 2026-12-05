@@ -384,19 +384,26 @@ export const calculateTopPubVisits = (
     });
   });
 
-  return Array.from(pubVisits.values())
-    .map((pub) => ({
+  return rankTopPubVisits(
+    Array.from(pubVisits.values()).map((pub) => ({
       id: pub.id,
       name: pub.name,
       visitCount: pub.sessionIds.size,
-    }))
+    })),
+    limit
+  );
+};
+
+// Most visited first, then by name and id, so ties always come out the same.
+export const rankTopPubVisits = (visits: TopPubVisit[], limit = 5): TopPubVisit[] => (
+  [...visits]
     .sort((a, b) => (
       b.visitCount - a.visitCount
       || a.name.localeCompare(b.name)
       || a.id.localeCompare(b.id)
     ))
-    .slice(0, Math.max(0, limit));
-};
+    .slice(0, Math.max(0, limit))
+);
 
 export const calculateStats = (sessions: ProfileSessionStatsRow[] = [], referenceDate: Date = new Date()): Stats => {
   if (sessions.length === 0) {
