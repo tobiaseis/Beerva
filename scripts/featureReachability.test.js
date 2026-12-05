@@ -80,7 +80,7 @@ const features = [
   ['Log: tab with quantity steppers', 'src/screens/RecordScreen.tsx', /<NightTab[\s\S]*onIncrement=\{incrementBeerInSession\}[\s\S]*onRemove=\{removeBeerFromSession\}/],
   ['Log: photos with keeper and save', 'src/screens/RecordScreen.tsx', /chooseKeeperImage\(index\)[\s\S]*openPhotoSaveSheet\(image\)|openPhotoSaveSheet\(image\)[\s\S]*chooseKeeperImage\(index\)/],
   ['Log: cancel the night or crawl', 'src/screens/RecordScreen.tsx', /onPress=\{activeCrawl \? handleCancelCrawl : cancelSession\}/],
-  ['Log: publish step', 'src/screens/RecordScreen.tsx', /publishOpen \? renderPublish\(activeSession\)/],
+  ['Log: post the night in one tap', 'src/screens/RecordScreen.tsx', /label=\{activeCrawl \? 'Post crawl' : 'Post night'\}\s+onPress=\{activeCrawl \? handleEndPubCrawl : endSession\}/],
   ['Mates: people search and follow', 'src/screens/PeopleScreen.tsx', /follow/i],
   ['Mates: out now list', 'src/screens/PeopleScreen.tsx', /useLiveMateSessions\(\)/],
   ['Mates: suggestions', 'src/screens/PeopleScreen.tsx', /fetchMateSuggestions\(\)/],

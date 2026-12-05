@@ -326,18 +326,18 @@ assert.doesNotMatch(
   'record screen should not use the less clear Add Booze copy'
 );
 
-// Redesign phase 4: "End night" is the brass primary action and opens the
-// publish step; the post button there ends the session. Cancelling stays a
-// separate, quieter action.
+// "Post night" is the brass primary action on a live night and posts it in
+// one tap, with no review step in between. Cancelling stays a separate,
+// quieter action.
 assert.match(
   source,
-  /<AppButton\s+label="End night"\s+onPress=\{openPublish\}/,
-  'End night should be the primary action on a live night'
+  /<AppButton\s+label=\{activeCrawl \? 'Post crawl' : 'Post night'\}\s+onPress=\{activeCrawl \? handleEndPubCrawl : endSession\}\s+loading=\{activeCrawl \? crawlBusy && photoWarningAction !== 'end' : ending\}/,
+  'Post night should be the primary action on a live night'
 );
 assert.match(
   source,
-  /onPress=\{activeCrawl \? handleEndPubCrawl : endSession\}\s+loading=\{activeCrawl \? crawlBusy && photoWarningAction !== 'end' : ending\}/,
-  'posting from the publish step ends the session'
+  /onPress=\{activeCrawl \? handleEndPubCrawl : endSession\}[\s\S]{0,200}disabled=\{cancelling\}/,
+  'posting waits while a cancel is in progress'
 );
 
 assert.match(

@@ -44,12 +44,12 @@ assert.doesNotMatch(modalSource, /onCreateBeer/, 'choosing a beer should no long
 
 const addDrinkIndex = recordSource.indexOf('submitLabel="Add Drink"');
 const chugPanelIndex = recordSource.indexOf('<ChugBottleButton');
-// Redesign phase 4: Post Details became the publish step; the chug button
-// stays on the live night, after the drink form and before End night.
-const endNightIndex = recordSource.indexOf('label="End night"');
+// The chug button stays on the live night, after the drink form and before
+// Post night.
+const postNightIndex = recordSource.indexOf("label={activeCrawl ? 'Post crawl' : 'Post night'}");
 assert.ok(
-  addDrinkIndex !== -1 && chugPanelIndex > addDrinkIndex && endNightIndex > chugPanelIndex,
-  'chug panel should sit between Add Drink and End night'
+  addDrinkIndex !== -1 && chugPanelIndex > addDrinkIndex && postNightIndex > chugPanelIndex,
+  'chug panel should sit between Add Drink and Post night'
 );
 
 console.log('chug record screen checks passed');

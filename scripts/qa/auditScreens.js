@@ -48,9 +48,8 @@ const screens = [
   ['challenge', `/challenges/${challenge.slug}`],
   ['recap', '/recap/2026-11-23'],
   ['user-profile', `/users/${Object.keys(profiles)[1]}`],
-  // A night in progress, and its review step.
+  // A night in progress. Posting it is one tap, with no review step.
   ['log-live', '/log', { live: true }],
-  ['log-review', '/log', { live: true, click: 'End night' }],
   ['mate-challenge', `/compete/mate/${MATE.LIVE}`],
   ['mate-challenge-finished', `/compete/mate/${MATE.DONE}`],
   ['new-mate-challenge', '/challenge-a-mate'],

@@ -428,7 +428,7 @@ const waitForMutation = async (mutations, table) => {
       await context.close();
     }
 
-    // 12. Log live: one tap adds a recent drink; End night opens the review; posting publishes.
+    // 12. Log live: one tap adds a recent drink; one tap on Post night publishes.
     {
       const startedAt = new Date(Date.now() - 84 * 60000).toISOString();
       const { context, page, errors, mutations, dialogs } = await openContext(browser, { activeSessionStartedAt: startedAt });
@@ -453,14 +453,11 @@ const waitForMutation = async (mutations, table) => {
       assert.equal(stepped && stepped.body.quantity, 3, 'the stepper on the tab still changes the quantity');
       ok('the tab keeps its plus and minus steppers');
 
-      await page.getByText('End night', { exact: true }).click();
-      await page.getByText('Your night', { exact: true }).waitFor({ timeout: 10000 });
-      assert.ok(await visible(page, 'Time out'), 'the summary shows time out');
-      await page.getByLabel('Back to the night').click();
-      await page.getByText('Another round?', { exact: true }).waitFor({ timeout: 10000 });
-      await page.getByText('End night', { exact: true }).click();
+      assert.equal(await page.getByText('End night', { exact: true }).count(), 0, 'there is no separate End night step');
+      assert.ok(await page.getByText('Post night', { exact: true }).count() === 1, 'Post night is on the live night');
+      await page.getByLabel('Write a caption').click();
       await page.getByPlaceholder('How was it? Tag your mates with @').fill('Julefrokost warm-up');
-      await page.getByText('Post your night', { exact: true }).click();
+      await page.getByText('Post night', { exact: true }).click();
       try {
         await page.waitForURL((url) => url.pathname === '/', { timeout: 20000, waitUntil: 'commit' });
       } catch (error) {
@@ -469,15 +466,21 @@ const waitForMutation = async (mutations, table) => {
       const published = mutations.find((m) => m.method === 'PATCH' && m.table === 'sessions' && m.body && m.body.status === 'published');
       assert.ok(published, 'posting publishes the session');
       assert.equal(published.body.comment, 'Julefrokost warm-up');
-      ok('End night opens the review; Post your night publishes with the caption and lands on Home');
+      ok('one tap on Post night publishes the night with its caption and lands on Home');
       assert.deepEqual(errors, []);
       await context.close();
     }
 
-    // 13. A crawl in progress keeps its per-stop caption, next bar and photo warning.
+    // 13. A crawl in progress keeps its per-stop caption, next bar and photo
+    // warning, and one tap on Post crawl posts it.
     {
       const startedAt = new Date(Date.now() - 150 * 60000).toISOString();
-      const { context, page, errors, dialogs } = await openContext(browser, { activeSessionStartedAt: startedAt, crawl: true });
+      const postedAt = new Date().toISOString();
+      const { context, page, errors, dialogs } = await openContext(browser, {
+        activeSessionStartedAt: startedAt,
+        crawl: true,
+        rpcOverrides: { publish_pub_crawl: () => ({ ...crawlRow(startedAt), status: 'published', ended_at: postedAt, published_at: postedAt }) },
+      });
       await page.goto(`${base}/log`);
       await page.getByText('Pub crawl, stop 2', { exact: true }).waitFor({ timeout: 20000 });
       // With a running mate challenge, its line sits under the live header, so
@@ -491,10 +494,14 @@ const waitForMutation = async (mutations, table) => {
       await page.getByText('Where to next?', { exact: true }).waitFor({ timeout: 10000 });
       ok('a crawl keeps the stop caption, change pub, the no-photo check and Where to next');
       await page.getByText('Cancel', { exact: true }).first().click();
-      await page.getByText('End night', { exact: true }).click();
-      await page.getByText('Wrap up the crawl', { exact: true }).waitFor({ timeout: 10000 });
-      await page.getByText('Post the crawl', { exact: true }).waitFor({ state: 'attached', timeout: 5000 });
-      ok('End night on a crawl opens the review with Post the crawl');
+      await page.getByText('Post crawl', { exact: true }).click();
+      await page.getByText('Are you sure you want to move on without a photo?', { exact: true }).waitFor({ timeout: 10000 });
+      const publishCall = page.waitForRequest((request) => request.url().includes('/rpc/publish_pub_crawl'), { timeout: 15000 });
+      await page.getByText('Move On', { exact: true }).click();
+      const published = await publishCall;
+      assert.equal(published.postDataJSON().target_crawl_id, CRAWL_LIVE_ID, 'Post crawl publishes this crawl');
+      await page.waitForURL((url) => url.pathname === '/', { timeout: 20000, waitUntil: 'commit' });
+      ok('one tap on Post crawl posts the crawl after the usual no-photo check, and lands on Home');
       assert.deepEqual(dialogs, []);
       assert.deepEqual(errors, []);
       await context.close();
@@ -554,15 +561,15 @@ const waitForMutation = async (mutations, table) => {
       const { context, page, errors, dialogs } = await openContext(browser, { activeSessionStartedAt: () => startedAt });
       await page.goto(`${base}/log`);
       await page.getByText('Another round?', { exact: true }).waitFor({ timeout: 20000 });
-      await page.getByText('End night', { exact: true }).click();
+      await page.getByLabel('Write a caption').click();
       await page.getByPlaceholder('How was it? Tag your mates with @').fill('Back in a sec');
       // Inactive tabs only fade out, so wait a moment rather than for Home's text.
       await page.getByRole('tab', { name: /^Home/ }).click();
       await page.waitForTimeout(400);
       assert.equal(await spinnerAfterTap(page, /^Live night/), false, 'no spinner when coming back to the night');
-      assert.ok(await visible(page, 'Your night'), 'the review step is still open');
+      assert.ok(await visible(page, 'Another round?'), 'the live night is still open');
       assert.equal(await page.getByPlaceholder('How was it? Tag your mates with @').inputValue(), 'Back in a sec', 'the caption is kept');
-      ok('coming back to Log mid-night shows it at once, review and caption as they were');
+      ok('coming back to Log mid-night shows it at once, caption as it was');
 
       // The night ends on another phone.
       await page.getByRole('tab', { name: /^Home/ }).click();
