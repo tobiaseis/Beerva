@@ -145,4 +145,79 @@ const failed = analyzeChugContactFrames([{ timeMs: 0, mouthBox: null, bottleBox:
 assert.equal(failed.ok, false);
 assert.equal(failed.reason, 'No stable mouth and bottle contact detected.');
 
+// Real analysis samples a frame every 100ms. These streams model what the
+// detectors report during a chug filmed from the recommended angle.
+const realisticMouth = { x: 500, y: 400, width: 120, height: 70 };
+const realisticLowerFace = { x: 470, y: 380, width: 180, height: 140 };
+const realisticAnchor = { x: 560, y: 360 };
+const bottleAtMouth = { x: 540, y: 380, width: 90, height: 260 };
+const bottleAway = { x: 900, y: 700, width: 90, height: 260 };
+
+const buildStream = (totalMs, stateAt) => {
+  const stream = [];
+  for (let timeMs = 0; timeMs <= totalMs; timeMs += 100) {
+    const state = stateAt(timeMs);
+    const faceLost = state === 'faceLost';
+    stream.push({
+      timeMs,
+      mouthBox: faceLost ? null : realisticMouth,
+      lowerFaceBox: faceLost ? null : realisticLowerFace,
+      faceAnchor: faceLost ? null : realisticAnchor,
+      bottleBox: state === 'bottleLost' ? null : state === 'away' ? bottleAway : bottleAtMouth,
+      bottleScore: 0.6,
+    });
+  }
+  return stream;
+};
+const chugFrom = (startMs, endMs, extra = () => null) => (timeMs) => (
+  extra(timeMs) || (timeMs >= startMs && timeMs < endMs ? 'contact' : 'away')
+);
+
+const clean = analyzeChugContactFrames(buildStream(12000, chugFrom(2000, 7000)));
+assert.equal(clean.ok, true);
+assert.equal(clean.detectedStartMs, 2000);
+assert.equal(clean.detectedEndMs, 7000);
+assert.equal(clean.durationMs, 5000);
+
+for (const lostMs of [400, 1000]) {
+  const faceLost = analyzeChugContactFrames(buildStream(12000, chugFrom(2000, 7000, (timeMs) => (
+    timeMs >= 4000 && timeMs < 4000 + lostMs ? 'faceLost' : null
+  ))));
+  assert.equal(faceLost.ok, true, `losing the face for ${lostMs}ms while the head is tilted back keeps timing`);
+  assert.equal(faceLost.durationMs, 5000, `losing the face for ${lostMs}ms does not cut the chug short`);
+}
+
+const bottleLost = analyzeChugContactFrames(buildStream(12000, chugFrom(2000, 7000, (timeMs) => (
+  timeMs >= 4000 && timeMs < 4600 ? 'bottleLost' : null
+))));
+assert.equal(bottleLost.durationMs, 5000, 'a 600ms bottle detection dropout is bridged');
+
+const sipFirst = analyzeChugContactFrames(buildStream(12000, chugFrom(3000, 8000, (timeMs) => (
+  timeMs >= 500 && timeMs < 1000 ? 'contact' : null
+))));
+assert.equal(sipFirst.ok, true);
+assert.equal(sipFirst.detectedStartMs, 3000, 'the longest contact is the chug, not the first one');
+assert.equal(sipFirst.durationMs, 5000);
+
+const brush = analyzeChugContactFrames(buildStream(6000, chugFrom(2000, 2400)));
+assert.equal(brush.ok, false, 'a brush of the lips is not a chug');
+assert.equal(brush.failure, 'too_short');
+assert.equal(brush.detectedStartMs, 2000, 'a rejected window is still offered as a hint');
+assert.equal(brush.detectedEndMs, 2400);
+
+const marathon = analyzeChugContactFrames(buildStream(20000, chugFrom(1000, 17000)));
+assert.equal(marathon.ok, false, 'over 15 seconds cannot be stored as a timed chug');
+assert.equal(marathon.failure, 'too_long');
+
+const flickering = analyzeChugContactFrames(buildStream(12000, (timeMs) => {
+  if (timeMs < 2000 || timeMs >= 7000) return 'away';
+  // The bottle is found in only one frame in three.
+  return timeMs % 300 === 0 ? 'contact' : 'bottleLost';
+}));
+assert.equal(flickering.ok, false, 'a window with little real signal is not trusted');
+assert.equal(flickering.failure, 'low_confidence');
+assert.ok(typeof flickering.durationMs === 'number', 'a low-confidence window is still offered as a hint');
+
+assert.equal(failed.failure, 'no_contact');
+
 console.log('chug detection checks passed');

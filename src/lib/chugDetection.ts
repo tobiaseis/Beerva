@@ -26,6 +26,10 @@ export type ChugDetectionFrame = {
   bottleScore?: number | null;
 };
 
+export type ChugDetectionFailure = 'no_contact' | 'too_short' | 'too_long' | 'low_confidence';
+
+// When ok is false but a contact window was found, the timing fields are still
+// filled in as hints for the verifier, who sets the real time by hand.
 export type ChugDetectionResult = {
   ok: boolean;
   durationMs?: number;
@@ -33,11 +37,25 @@ export type ChugDetectionResult = {
   detectedEndMs?: number;
   confidenceScore?: number;
   reason?: string;
+  failure?: ChugDetectionFailure;
 };
 
+// A contact window needs at least this much steady contact to count.
 const CONTACT_DEBOUNCE_MS = 120;
-const CONTACT_START_GAP_GRACE_MS = 160;
-const CONTACT_END_GRACE_MS = 300;
+// Contact lost for longer than this ends a window; shorter losses are detector
+// flicker (head tilted back, hand over the bottle) and are bridged.
+export const CHUG_CONTACT_MERGE_GAP_MS = 900;
+// When the face disappears but the bottle is still there, assume the face is
+// where it was last seen for this long. Tilting the head back to drink is
+// exactly when the face landmarker loses the face.
+export const CHUG_FACE_HOLD_MS = 1500;
+// Anything faster than this from a 33cl bottle is almost certainly a brush of
+// the lips or a toast, not a chug. It goes to the verifier instead.
+export const CHUG_MIN_PLAUSIBLE_MS = 1500;
+// The database caps a chug at 15 seconds.
+export const CHUG_MAX_DURATION_MS = 15000;
+// Below this the time is a guess. It goes to the verifier instead.
+export const CHUG_MIN_CONFIDENCE = 0.45;
 const MOUTH_PADDING_X = 20;
 const MOUTH_PADDING_Y = 20;
 const CONTACT_PROXIMITY_PX = 24;
@@ -205,87 +223,130 @@ const hasUsableFrameSignal = (frame: ChugDetectionFrame) => (
   Boolean(frame.bottleBox && (frame.mouthBox || frame.lowerFaceBox || frame.faceAnchor))
 );
 
-const getConfidenceScore = (
-  frames: ChugDetectionFrame[],
-  usableFrames: number,
-  scoreSum: number
-) => {
-  const usableRatio = frames.length > 0 ? usableFrames / frames.length : 0;
-  const averageScore = usableFrames > 0 ? scoreSum / usableFrames : 0;
+const hasFaceSignal = (frame: ChugDetectionFrame) => (
+  Boolean(frame.mouthBox || frame.lowerFaceBox || frame.faceAnchor)
+);
+
+type ScoredChugFrame = {
+  timeMs: number;
+  score: number;
+  usable: boolean;
+};
+
+type ChugContactWindow = {
+  startMs: number;
+  endMs: number;
+};
+
+const NO_CONTACT_REASON = 'No stable mouth and bottle contact detected.';
+const TOO_SHORT_REASON = 'That looked too quick to time automatically. Send it to your mate to time.';
+const TOO_LONG_REASON = 'That looked longer than 15 seconds. Send it to your mate to time.';
+const LOW_CONFIDENCE_REASON = 'The camera lost the face or bottle too often to time this. Send it to your mate to time.';
+
+export const scoreChugFrames = (frames: ChugDetectionFrame[]): ScoredChugFrame[] => {
+  const scored: ScoredChugFrame[] = [];
+  let lastFaceFrame: ChugDetectionFrame | null = null;
+
+  for (const frame of frames) {
+    if (hasFaceSignal(frame)) {
+      lastFaceFrame = frame;
+      scored.push({ timeMs: frame.timeMs, score: getChugContactScore(frame), usable: hasUsableFrameSignal(frame) });
+      continue;
+    }
+
+    if (lastFaceFrame && frame.timeMs - lastFaceFrame.timeMs <= CHUG_FACE_HOLD_MS) {
+      // The mouth itself is hidden, so only the lower face and anchor are held.
+      const heldFrame: ChugDetectionFrame = {
+        ...frame,
+        mouthBox: null,
+        mouthVisibility: 0,
+        lowerFaceBox: lastFaceFrame.lowerFaceBox ?? null,
+        faceAnchor: lastFaceFrame.faceAnchor ?? null,
+      };
+      scored.push({ timeMs: frame.timeMs, score: getChugContactScore(heldFrame), usable: false });
+      continue;
+    }
+
+    scored.push({ timeMs: frame.timeMs, score: getChugContactScore(frame), usable: false });
+  }
+
+  return scored;
+};
+
+export const findChugContactWindows = (scored: ScoredChugFrame[]): ChugContactWindow[] => {
+  const windows: ChugContactWindow[] = [];
+  let current: { startMs: number; lastContactMs: number; contactFrames: number; gapStartMs: number | null } | null = null;
+
+  const closeCurrent = () => {
+    if (!current) return;
+    const lastsLongEnough = current.contactFrames >= 2 && current.lastContactMs - current.startMs >= CONTACT_DEBOUNCE_MS;
+    if (lastsLongEnough) {
+      windows.push({ startMs: current.startMs, endMs: current.gapStartMs ?? current.lastContactMs });
+    }
+    current = null;
+  };
+
+  for (const frame of scored) {
+    // Hysteresis: harder to start a window than to stay in one.
+    const touching = frame.score >= (current ? CONTACT_END_SCORE : CONTACT_START_SCORE);
+
+    if (touching) {
+      if (current && current.gapStartMs !== null && frame.timeMs - current.gapStartMs > CHUG_CONTACT_MERGE_GAP_MS) {
+        closeCurrent();
+      }
+      if (!current) {
+        current = { startMs: frame.timeMs, lastContactMs: frame.timeMs, contactFrames: 0, gapStartMs: null };
+      }
+      current.lastContactMs = frame.timeMs;
+      current.contactFrames += 1;
+      current.gapStartMs = null;
+      continue;
+    }
+
+    if (!current) continue;
+    if (current.gapStartMs === null) current.gapStartMs = frame.timeMs;
+    if (frame.timeMs - current.gapStartMs > CHUG_CONTACT_MERGE_GAP_MS) closeCurrent();
+  }
+
+  closeCurrent();
+  return windows;
+};
+
+const getWindowConfidence = (scored: ScoredChugFrame[], window: ChugContactWindow) => {
+  const inside = scored.filter((frame) => frame.timeMs >= window.startMs && frame.timeMs < window.endMs);
+  if (inside.length === 0) return 0.1;
+  const usableRatio = inside.filter((frame) => frame.usable).length / inside.length;
+  const averageScore = inside.reduce((sum, frame) => sum + frame.score, 0) / inside.length;
   return Number(clamp((usableRatio * 0.35) + (averageScore * 0.65), 0.1, 1).toFixed(2));
 };
 
 export const analyzeChugContactFrames = (frames: ChugDetectionFrame[] = []): ChugDetectionResult => {
-  const orderedFrames = [...frames].sort((a, b) => a.timeMs - b.timeMs);
-  let firstContactMs: number | null = null;
-  let stableStartMs: number | null = null;
-  let lastContactMs: number | null = null;
-  let firstContactGapMs: number | null = null;
-  let firstNoContactAfterStartMs: number | null = null;
-  let usableFrames = 0;
-  let scoreSum = 0;
-
-  for (const frame of orderedFrames) {
-    const contactScore = getChugContactScore(frame);
-    const usable = hasUsableFrameSignal(frame);
-    if (usable) usableFrames += 1;
-    scoreSum += contactScore;
-
-    const touching = stableStartMs === null
-      ? contactScore >= CONTACT_START_SCORE
-      : contactScore >= CONTACT_END_SCORE;
-    if (touching) {
-      firstContactGapMs = null;
-      firstNoContactAfterStartMs = null;
-      if (firstContactMs === null) firstContactMs = frame.timeMs;
-      if (stableStartMs === null && frame.timeMs - firstContactMs >= CONTACT_DEBOUNCE_MS) {
-        stableStartMs = firstContactMs;
-      }
-      if (stableStartMs !== null) {
-        lastContactMs = frame.timeMs;
-      }
-      continue;
-    }
-
-    if (stableStartMs === null && firstContactMs !== null) {
-      if (firstContactGapMs === null) firstContactGapMs = frame.timeMs;
-      if (frame.timeMs - firstContactGapMs > CONTACT_START_GAP_GRACE_MS) {
-        firstContactMs = null;
-        firstContactGapMs = null;
-      }
-      continue;
-    }
-
-    firstContactMs = null;
-    firstContactGapMs = null;
-    if (stableStartMs !== null && lastContactMs !== null) {
-      if (firstNoContactAfterStartMs === null) firstNoContactAfterStartMs = frame.timeMs;
-      if (frame.timeMs - firstNoContactAfterStartMs >= CONTACT_END_GRACE_MS) {
-        const durationMs = firstNoContactAfterStartMs - stableStartMs;
-        return {
-          ok: durationMs > 0,
-          detectedStartMs: stableStartMs,
-          detectedEndMs: firstNoContactAfterStartMs,
-          durationMs,
-          confidenceScore: getConfidenceScore(orderedFrames, usableFrames, scoreSum),
-        };
-      }
-    }
+  const scored = scoreChugFrames([...frames].sort((a, b) => a.timeMs - b.timeMs));
+  const windows = findChugContactWindows(scored);
+  if (windows.length === 0) {
+    return { ok: false, failure: 'no_contact', reason: NO_CONTACT_REASON };
   }
 
-  if (stableStartMs !== null && lastContactMs !== null && lastContactMs > stableStartMs) {
-    const durationMs = lastContactMs - stableStartMs;
-    return {
-      ok: true,
-      detectedStartMs: stableStartMs,
-      detectedEndMs: lastContactMs,
-      durationMs,
-      confidenceScore: 0.55,
-    };
-  }
-
-  return {
-    ok: false,
-    reason: 'No stable mouth and bottle contact detected.',
+  // The chug is the longest contact, not the first: a toast or a sip before
+  // the real attempt must not win.
+  const best = windows.reduce((longest, window) => (
+    window.endMs - window.startMs > longest.endMs - longest.startMs ? window : longest
+  ));
+  const timing = {
+    durationMs: best.endMs - best.startMs,
+    detectedStartMs: best.startMs,
+    detectedEndMs: best.endMs,
+    confidenceScore: getWindowConfidence(scored, best),
   };
+
+  if (timing.durationMs < CHUG_MIN_PLAUSIBLE_MS) {
+    return { ok: false, failure: 'too_short', reason: TOO_SHORT_REASON, ...timing };
+  }
+  if (timing.durationMs > CHUG_MAX_DURATION_MS) {
+    return { ok: false, failure: 'too_long', reason: TOO_LONG_REASON, ...timing };
+  }
+  if (timing.confidenceScore < CHUG_MIN_CONFIDENCE) {
+    return { ok: false, failure: 'low_confidence', reason: LOW_CONFIDENCE_REASON, ...timing };
+  }
+  return { ok: true, ...timing };
 };
