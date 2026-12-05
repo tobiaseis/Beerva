@@ -10,6 +10,7 @@ import {
   getLowerFaceBoxFromFaceBox,
   getMouthBoxFromLandmarks,
 } from './chugDetection';
+import { getChugFraming, type ChugFraming } from './chugCameraRecorder';
 import {
   CHUG_EXPECTED_REFINE_FRAMES,
   getCoarseSampleTimes,
@@ -401,4 +402,19 @@ export const analyzeChugVideo = async (
   } finally {
     if (input.blob) URL.revokeObjectURL(objectUrl);
   }
+};
+
+// Reused between preview checks; rebuilt when the camera size changes.
+let framingCanvas: { sourceSize: string; frameCanvas: FrameCanvas } | null = null;
+
+// One quick look at the live camera preview: is there a face and a bottle?
+// Returns null until the preview has a frame or when analysis cannot run here.
+export const detectChugFraming = async (preview: HTMLVideoElement): Promise<ChugFraming | null> => {
+  if (!canAnalyzeChugsHere() || !preview.videoWidth || !preview.videoHeight) return null;
+  const detectors = await loadChugDetectors();
+  const sourceSize = `${preview.videoWidth}x${preview.videoHeight}`;
+  if (framingCanvas?.sourceSize !== sourceSize) {
+    framingCanvas = { sourceSize, frameCanvas: createFrameCanvas(preview.videoWidth, preview.videoHeight) };
+  }
+  return getChugFraming(detectChugFrame(detectors, framingCanvas.frameCanvas, preview, 0));
 };
