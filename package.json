@@ -12,6 +12,7 @@
     "build:web": "expo export --platform web && node scripts/versionServiceWorker.js",
     "preview:web": "node scripts/serve-dist.js",
     "test:stats": "node scripts/profileStats.test.js",
+    "test:profile-history": "node scripts/profileHistoryRpc.test.js",
     "test:streak-flame": "node scripts/streakFlame.test.js",
     "test:roulette": "node scripts/pubRoulette.test.js",
     "test:notifications": "node scripts/notifications.test.js",
@@ -107,7 +108,8 @@
     "qa:navigation": "node scripts/qa/checkNavigation.js",
     "qa:audit": "node scripts/qa/auditScreens.js --strict",
     "qa:screens": "node scripts/qa/captureScreens.js --extra settings",
-    "qa:pwa-updates": "node scripts/qa/checkPwaUpdates.js"
+    "qa:pwa-updates": "node scripts/qa/checkPwaUpdates.js",
+    "qa:tab-switch": "node scripts/qa/measureTabSwitch.js"
   },
   "dependencies": {
     "@expo-google-fonts/big-shoulders-display": "^0.2.3",

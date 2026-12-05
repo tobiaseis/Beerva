@@ -5,6 +5,7 @@ import { colors } from '../theme/colors';
 import { typography } from '../theme/typography';
 import { Camera, Edit2, Settings as SettingsIcon, Users, X } from 'lucide-react-native';
 import { supabase } from '../lib/supabase';
+import { getCurrentUser } from '../lib/authSession';
 import { showAlert } from '../lib/dialogs';
 import { deletePublicImageUrl, SelectedImage, uploadImageToBucket } from '../lib/imageUpload';
 import { ProfileStatsPanel } from '../components/ProfileStatsPanel';
@@ -134,9 +135,48 @@ export const ProfileScreen = ({ route }: any) => {
   }, [navigation, showPushReminderHint]);
 
 
+  // Recent nights, then their drinks. The drinks query starts as soon as the
+  // nights are in, rather than after the slowest of the other profile queries.
+  const fetchRecentSessions = async (userId: string) => {
+    const sessionsResult = await supabase
+      .from('sessions')
+      .select('id, pub_id, pub_name, beer_name, volume, quantity, abv, comment, image_url, status, published_at, created_at', { count: 'exact' })
+      .eq('user_id', userId)
+      .eq('status', 'published')
+      .eq('hide_from_feed', false)
+      .order('published_at', { ascending: false, nullsFirst: false })
+      .limit(5);
+
+    const baseSessions = (sessionsResult?.data || []) as PublicSession[];
+    const sessionIds = baseSessions.map((session) => session.id);
+    const beersBySession = new Map<string, SessionBeer[]>();
+
+    if (sessionIds.length > 0) {
+      const { data: beerRows, error: beersError } = await supabase
+        .from('session_beers')
+        .select('id, session_id, beer_name, volume, quantity, abv, note, consumed_at, created_at, excluded_from_stats, excluded_from_stats_at, excluded_from_stats_reason')
+        .in('session_id', sessionIds)
+        .order('consumed_at', { ascending: true });
+
+      if (beersError) {
+        console.error('Profile session beers fetch error:', beersError);
+      } else {
+        ((beerRows || []) as SessionBeer[]).forEach((beer) => {
+          if (!beer.session_id) return;
+          const existing = beersBySession.get(beer.session_id) || [];
+          existing.push(beer);
+          beersBySession.set(beer.session_id, existing);
+        });
+      }
+    }
+
+    return { sessionsResult, baseSessions, beersBySession };
+  };
+
   const fetchProfile = async () => {
     try {
-      const { data: { user } } = await supabase.auth.getUser();
+      // The signed-in user comes from the saved session, without a round trip.
+      const user = await getCurrentUser();
       if (!user) return;
 
       const fallbackProfile = {
@@ -152,7 +192,7 @@ export const ProfileScreen = ({ route }: any) => {
         timeline,
         awards,
         topPubs,
-        sessionsResult,
+        { sessionsResult, baseSessions, beersBySession },
         followersResult,
         followingResult,
       ] = await Promise.all([
@@ -165,14 +205,7 @@ export const ProfileScreen = ({ route }: any) => {
         fetchPintTimeline(user.id),
         fetchChallengeAwards(user.id),
         fetchTopPubVisits(user.id),
-        supabase
-          .from('sessions')
-          .select('id, pub_id, pub_name, beer_name, volume, quantity, abv, comment, image_url, status, published_at, created_at', { count: 'exact' })
-          .eq('user_id', user.id)
-          .eq('status', 'published')
-          .eq('hide_from_feed', false)
-          .order('published_at', { ascending: false, nullsFirst: false })
-          .limit(5),
+        fetchRecentSessions(user.id),
         supabase
           .from('follows')
           .select('*', { count: 'exact', head: true })
@@ -182,29 +215,6 @@ export const ProfileScreen = ({ route }: any) => {
           .select('*', { count: 'exact', head: true })
           .eq('follower_id', user.id),
       ]);
-
-      const baseSessions = (sessionsResult?.data || []) as PublicSession[];
-      const sessionIds = baseSessions.map((session) => session.id);
-      const beersBySession = new Map<string, SessionBeer[]>();
-
-      if (sessionIds.length > 0) {
-        const { data: beerRows, error: beersError } = await supabase
-          .from('session_beers')
-          .select('id, session_id, beer_name, volume, quantity, abv, note, consumed_at, created_at, excluded_from_stats, excluded_from_stats_at, excluded_from_stats_reason')
-          .in('session_id', sessionIds)
-          .order('consumed_at', { ascending: true });
-
-        if (beersError) {
-          console.error('Profile session beers fetch error:', beersError);
-        } else {
-          ((beerRows || []) as SessionBeer[]).forEach((beer) => {
-            if (!beer.session_id) return;
-            const existing = beersBySession.get(beer.session_id) || [];
-            existing.push(beer);
-            beersBySession.set(beer.session_id, existing);
-          });
-        }
-      }
 
       const sessionsWithBeers = baseSessions.map((session) => ({
         ...session,
