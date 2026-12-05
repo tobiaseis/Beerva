@@ -51,13 +51,8 @@ import {
   BeverageSubmissionCategory,
   submitSessionBeverage,
 } from '../lib/beverageSubmissions';
-import {
-  CHUG_CONTAINER_TYPE,
-  CHUG_REQUIRED_VOLUME,
-  CHUG_VIDEO_MAX_SECONDS,
-} from '../lib/chugAttempts';
-import { analyzeChugVideo } from '../lib/chugMediaPipe';
-import { chugVideoFromPickerAsset, SelectedChugVideo, uploadChugProofVideo } from '../lib/chugProofStorage';
+import { CHUG_REQUIRED_VOLUME } from '../lib/chugAttempts';
+import { useChugAttemptFlow } from '../lib/useChugAttemptFlow';
 import {
   createUserPub,
   fetchAndCacheNearbyPubs,
@@ -132,19 +127,6 @@ type FollowInRow = {
   follower_id: string;
 };
 
-type MutualFollowerProfile = {
-  id: string;
-  username?: string | null;
-  avatar_url?: string | null;
-};
-
-type ChugAnalysisPreview = {
-  durationMs: number;
-  confidenceScore?: number | null;
-  detectedStartMs?: number | null;
-  detectedEndMs?: number | null;
-};
-
 const PUB_SEARCH_MIN_LENGTH = 3;
 const NEARBY_CACHE_MIN_RESULTS = 8;
 const COMMENT_AUTOSAVE_DELAY_MS = 750;
@@ -213,17 +195,6 @@ export const RecordScreen = ({ navigation }: any) => {
   const [savingDevicePhoto, setSavingDevicePhoto] = useState(false);
   const [pubCategoryChoiceVisible, setPubCategoryChoiceVisible] = useState(false);
   const [pubCategoryTarget, setPubCategoryTarget] = useState<PubDraftTarget>('session');
-  const [chugVisible, setChugVisible] = useState(false);
-  const [chugBusy, setChugBusy] = useState(false);
-  const [chugAnalyzing, setChugAnalyzing] = useState(false);
-  const [chugSkippingAnalysis, setChugSkippingAnalysis] = useState(false);
-  const [chugNeedsManualTiming, setChugNeedsManualTiming] = useState(false);
-  const [chugError, setChugError] = useState<string | null>(null);
-  const [chugSelectedBeerId, setChugSelectedBeerId] = useState<string | null>(null);
-  const [chugSelectedVerifierId, setChugSelectedVerifierId] = useState<string | null>(null);
-  const [chugAnalysisPreview, setChugAnalysisPreview] = useState<ChugAnalysisPreview | null>(null);
-  const [chugVideo, setChugVideo] = useState<SelectedChugVideo | null>(null);
-  const [mutualFollowers, setMutualFollowers] = useState<MutualFollowerProfile[]>([]);
 
   const [loadingActive, setLoadingActive] = useState(true);
   // Which night is on screen, read by background checks when they answer.
@@ -268,7 +239,6 @@ export const RecordScreen = ({ navigation }: any) => {
   const passiveLocationAttempted = useRef(false);
   const passiveSeedAttempted = useRef(false);
   const photoWarningBypassAction = useRef<'next' | 'end' | null>(null);
-  const chugAnalysisRunRef = useRef(0);
   const lastSavedComment = useRef<{ sessionId: string | null; comment: string }>({
     sessionId: null,
     comment: '',
@@ -440,16 +410,6 @@ export const RecordScreen = ({ navigation }: any) => {
     setSavingPhoto(false);
     setPhotoSaveChoice(null);
     setSavingDevicePhoto(false);
-    setChugVisible(false);
-    setChugBusy(false);
-    setChugAnalyzing(false);
-    setChugNeedsManualTiming(false);
-    setChugError(null);
-    setChugSelectedBeerId(null);
-    setChugSelectedVerifierId(null);
-    setChugAnalysisPreview(null);
-    setChugVideo(null);
-    setMutualFollowers([]);
     setSelectedPub(null);
     setCrawlPubAction(null);
     setCrawlPubDraft('');
@@ -1100,8 +1060,6 @@ export const RecordScreen = ({ navigation }: any) => {
     }
   };
 
-  const chugSelectedBeer = sessionBeers.find((beer) => beer.id === chugSelectedBeerId) || null;
-
   const addBeerToSession = async (draftOverride?: typeof beerDraft): Promise<SessionBeer | null> => {
     if (!activeSession) return null;
     const draftToAdd = draftOverride || beerDraft;
@@ -1273,256 +1231,52 @@ export const RecordScreen = ({ navigation }: any) => {
     scrollRef.current?.scrollTo({ y: 0, animated: false });
   };
 
-  const loadMutualFollowers = async () => {
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) return [];
-
-    const [followingResult, followersResult] = await Promise.all([
-      supabase.from('follows').select('following_id').eq('follower_id', user.id),
-      supabase.from('follows').select('follower_id').eq('following_id', user.id),
-    ]);
-
-    if (followingResult.error) throw followingResult.error;
-    if (followersResult.error) throw followersResult.error;
-
-    const followers = new Set(((followersResult.data || []) as FollowInRow[]).map((row) => row.follower_id));
-    const mutualIds = ((followingResult.data || []) as FollowOutRow[])
-      .map((row) => row.following_id)
-      .filter((id) => followers.has(id));
-
-    if (mutualIds.length === 0) return [];
+  // The chug flow logs its 33cl bottle only when the attempt is saved.
+  // Unlike addBeerToSession, this leaves the drink form alone and throws
+  // instead of alerting, because the chug modal shows its own errors.
+  const persistChugBeer = async (beerName: string): Promise<SessionBeer | null> => {
+    if (!activeSession) return null;
 
     const { data, error } = await supabase
-      .from('profiles')
-      .select('id, username, avatar_url')
-      .in('id', mutualIds)
-      .order('username', { ascending: true });
+      .from('session_beers')
+      .insert({
+        session_id: activeSession.id,
+        ...beerDraftToPayload({ beerName, volume: CHUG_REQUIRED_VOLUME, quantity: 1 }, catalog),
+        consumed_at: new Date().toISOString(),
+      })
+      .select('id, session_id, beer_name, volume, quantity, abv, beverage_category, beverage_submission_id, beverage_submission_status, note, consumed_at, created_at')
+      .single();
 
     if (error) throw error;
-    return (data || []) as MutualFollowerProfile[];
+
+    const createdBeer = data as SessionBeer;
+    const nextBeers = [...sessionBeers, createdBeer];
+    setSessionBeers(nextBeers);
+    syncLegacyFields(activeSession.id, nextBeers);
+    return createdBeer;
   };
 
-  const openChugFlow = async () => {
-    if (!activeSession) return;
+  const discardChugBeer = async (beer: SessionBeer) => {
+    if (!activeSession || !beer.id) return;
 
-    setChugVisible(true);
-    setChugError(null);
-    setChugAnalysisPreview(null);
-    setChugNeedsManualTiming(false);
-    setChugAnalyzing(false);
-    setChugSkippingAnalysis(false);
-    setChugVideo(null);
-    setChugSelectedBeerId(null);
-    setChugSelectedVerifierId(null);
-    chugAnalysisRunRef.current += 1;
+    const { error } = await supabase
+      .from('session_beers')
+      .delete()
+      .eq('id', beer.id)
+      .eq('session_id', activeSession.id);
 
-    try {
-      const followers = await loadMutualFollowers();
-      setMutualFollowers(followers);
-    } catch (error: any) {
-      setChugError(error?.message || 'Could not load mutual followers.');
-    }
+    if (error) throw error;
+
+    setSessionBeers((previous) => previous.filter((item) => item.id !== beer.id));
+    syncLegacyFields(activeSession.id, sessionBeers.filter((item) => item.id !== beer.id));
   };
 
-  const createChugBeer = async (beerName: string) => {
-    if (chugBusy) return;
-    setChugBusy(true);
-
-    try {
-      const createdBeer = await addBeerToSession({
-        beerName,
-        volume: CHUG_REQUIRED_VOLUME,
-        quantity: 1,
-      });
-      if (createdBeer?.id) {
-        setChugSelectedBeerId(createdBeer.id);
-        setChugError(null);
-      }
-    } finally {
-      setChugBusy(false);
-    }
-  };
-
-  const recordChugVideo = async () => {
-    if (!activeSession || !chugSelectedBeerId || !chugSelectedVerifierId || chugBusy || chugSkippingAnalysis) return;
-
-    setChugBusy(true);
-    setChugError(null);
-    setChugAnalysisPreview(null);
-    setChugNeedsManualTiming(false);
-    setChugSkippingAnalysis(false);
-    setChugVideo(null);
-    let analysisRunId: number | null = null;
-
-    try {
-      const permission = await ImagePicker.requestCameraPermissionsAsync();
-      if (!permission.granted) {
-        setChugError('Camera access is needed to record a chug attempt.');
-        return;
-      }
-
-      const result = await ImagePicker.launchCameraAsync({
-        mediaTypes: ['videos'],
-        allowsEditing: false,
-        quality: 0.65,
-        videoMaxDuration: CHUG_VIDEO_MAX_SECONDS,
-        videoQuality: ImagePicker.UIImagePickerControllerQualityType.Low,
-        cameraType: ImagePicker.CameraType.back,
-      });
-
-      if (result.canceled || !result.assets[0]) return;
-
-      const preparedVideo = await chugVideoFromPickerAsset(result.assets[0]);
-      setChugVideo(preparedVideo);
-      analysisRunId = chugAnalysisRunRef.current + 1;
-      chugAnalysisRunRef.current = analysisRunId;
-      setChugAnalyzing(true);
-
-      try {
-        const analysis = await analyzeChugVideo(preparedVideo);
-        if (chugAnalysisRunRef.current !== analysisRunId) return;
-
-        if (!analysis.ok || !analysis.durationMs) {
-          setChugNeedsManualTiming(true);
-          setChugError(analysis.reason || 'Could not detect a clean chug start and stop.');
-          return;
-        }
-
-        setChugAnalysisPreview({
-          durationMs: analysis.durationMs,
-          confidenceScore: analysis.confidenceScore,
-          detectedStartMs: analysis.detectedStartMs,
-          detectedEndMs: analysis.detectedEndMs,
-        });
-      } catch (analysisError: any) {
-        if (chugAnalysisRunRef.current !== analysisRunId) return;
-        setChugNeedsManualTiming(true);
-        setChugError(analysisError?.message || 'Could not analyze this chug attempt.');
-      } finally {
-        if (chugAnalysisRunRef.current === analysisRunId) {
-          setChugAnalyzing(false);
-        }
-      }
-    } catch (error: any) {
-      if (analysisRunId === null || chugAnalysisRunRef.current === analysisRunId) {
-        setChugError(error?.message || 'Could not analyze this chug attempt.');
-      }
-    } finally {
-      if (analysisRunId === null || chugAnalysisRunRef.current === analysisRunId) {
-        setChugBusy(false);
-      }
-    }
-  };
-
-  const saveChugAttempt = async (
-    timingSource: 'ai' | 'pending_manual',
-    options: { allowWhileBusy?: boolean } = {}
-  ) => {
-    const durationMs = timingSource === 'ai' ? chugAnalysisPreview?.durationMs ?? null : null;
-    if (
-      !activeSession
-      || !chugSelectedBeerId
-      || !chugSelectedVerifierId
-      || !chugVideo
-      || (timingSource === 'ai' && !chugAnalysisPreview)
-      || (chugBusy && !options.allowWhileBusy)
-    ) {
-      return;
-    }
-
-    setChugBusy(true);
-    setChugError(null);
-
-    try {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) throw new Error('Not logged in.');
-
-      const videoPath = await uploadChugProofVideo(chugVideo, user.id);
-      const { data: attempt, error } = await supabase
-        .from('session_chug_attempts')
-        .insert({
-          session_id: activeSession.id,
-          session_beer_id: chugSelectedBeerId,
-          user_id: user.id,
-          verifier_user_id: chugSelectedVerifierId,
-          status: 'unverified',
-          duration_ms: durationMs,
-          ai_duration_ms: durationMs,
-          timing_source: timingSource,
-          confidence_score: chugAnalysisPreview?.confidenceScore ?? null,
-          detected_start_ms: chugAnalysisPreview?.detectedStartMs ?? null,
-          detected_end_ms: chugAnalysisPreview?.detectedEndMs ?? null,
-          container_type: CHUG_CONTAINER_TYPE,
-          required_volume: CHUG_REQUIRED_VOLUME,
-          video_path: videoPath,
-        })
-        .select('id')
-        .single();
-
-      if (error) throw error;
-
-      const selectedBeer = sessionBeers.find((beer) => beer.id === chugSelectedBeerId);
-      const { error: notifError } = await supabase.from('notifications').insert({
-        user_id: chugSelectedVerifierId,
-        actor_id: user.id,
-        type: 'chug_verification',
-        reference_id: attempt.id,
-        metadata: {
-          target_type: 'chug_attempt',
-          session_id: activeSession.id,
-          beer_name: selectedBeer?.beer_name || null,
-          duration_ms: durationMs,
-          pub_name: activeSession.pub_name,
-        },
-      });
-
-      if (notifError) console.error('Chug verification notification insert error:', notifError);
-
-      setChugVisible(false);
-      setChugAnalysisPreview(null);
-      setChugNeedsManualTiming(false);
-      setChugSkippingAnalysis(false);
-      setChugVideo(null);
-      hapticSuccess();
-      showAlert(
-        'Chug saved',
-        timingSource === 'pending_manual'
-          ? 'Your mate will set the time while reviewing the video.'
-          : 'Your result is on the post as unverified until your mate reviews it.'
-      );
-    } catch (error: any) {
-      setChugError(error?.message || 'Could not save chug attempt.');
-    } finally {
-      setChugBusy(false);
-    }
-  };
-
-  const acceptChugAttempt = () => saveChugAttempt('ai');
-  const sendChugForManualTiming = () => saveChugAttempt('pending_manual');
-  const skipChugAnalysis = async () => {
-    if (chugSkippingAnalysis || !chugAnalyzing) return;
-    if (!activeSession || !chugSelectedBeerId || !chugSelectedVerifierId || !chugVideo) {
-      chugAnalysisRunRef.current += 1;
-      setChugAnalyzing(false);
-      setChugBusy(false);
-      setChugNeedsManualTiming(true);
-      setChugError('Could not send this chug yet. Try recording it again.');
-      return;
-    }
-
-    chugAnalysisRunRef.current += 1;
-    setChugSkippingAnalysis(true);
-    setChugAnalysisPreview(null);
-    setChugNeedsManualTiming(true);
-    setChugError(null);
-
-    try {
-      await saveChugAttempt('pending_manual', { allowWhileBusy: true });
-    } finally {
-      setChugSkippingAnalysis(false);
-      setChugAnalyzing(false);
-    }
-  };
+  const { openChugFlow, chugModalProps } = useChugAttemptFlow({
+    sessionId: activeSession?.id ?? null,
+    pubName: activeSession?.pub_name ?? null,
+    persistChugBeer,
+    discardChugBeer,
+  });
 
   const prepareSessionImageAsset = async (asset: ImagePicker.ImagePickerAsset): Promise<SessionImageDraft> => {
     if (Platform.OS === 'web') {
@@ -2678,26 +2432,7 @@ export const RecordScreen = ({ navigation }: any) => {
         {!activeSession ? renderIdle() : publishOpen ? renderPublish(activeSession) : renderLive(activeSession)}
       </View>
 
-      <ChugAttemptModal
-        visible={chugVisible}
-        mutualFollowers={mutualFollowers}
-        selectedBeer={chugSelectedBeer}
-        selectedVerifierId={chugSelectedVerifierId}
-        analysisPreview={chugAnalysisPreview}
-        needsManualTiming={chugNeedsManualTiming}
-        analyzing={chugAnalyzing}
-        skipAnalysisBusy={chugSkippingAnalysis}
-        busy={chugBusy}
-        error={chugError}
-        onClose={() => setChugVisible(false)}
-        onCreateBeer={createChugBeer}
-        onSelectVerifier={setChugSelectedVerifierId}
-        onRecord={recordChugVideo}
-        onRetry={recordChugVideo}
-        onAccept={acceptChugAttempt}
-        onSubmitManualTiming={sendChugForManualTiming}
-        onSkipAnalysis={skipChugAnalysis}
-      />
+      <ChugAttemptModal {...chugModalProps} />
 
       <PubRouletteModal
         visible={rouletteVisible}

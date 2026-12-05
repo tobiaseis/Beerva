@@ -14,8 +14,13 @@ import { Beer, Search, Timer, UserCheck, X } from 'lucide-react-native';
 
 import { AppButton } from './AppButton';
 import { AutocompleteInput } from './AutocompleteInput';
-import { getBeverageOptionSearchText, getBeerLine, SessionBeer } from '../lib/sessionBeers';
-import { formatChugDuration, getChugBeerOptions } from '../lib/chugAttempts';
+import { getBeverageOptionSearchText } from '../lib/sessionBeers';
+import {
+  CHUG_CONTAINER_TYPE,
+  CHUG_REQUIRED_VOLUME,
+  formatChugDuration,
+  getChugBeerOptions,
+} from '../lib/chugAttempts';
 import { useBeverageCatalog } from '../lib/beverageCatalogContext';
 import { colors } from '../theme/colors';
 import { radius, spacing } from '../theme/layout';
@@ -43,7 +48,7 @@ type AnalysisPreview = {
 type ChugAttemptModalProps = {
   visible: boolean;
   mutualFollowers: MutualFollower[];
-  selectedBeer: SessionBeer | null;
+  selectedBeerName: string | null;
   selectedVerifierId: string | null;
   analysisPreview: AnalysisPreview | null;
   needsManualTiming: boolean;
@@ -52,7 +57,8 @@ type ChugAttemptModalProps = {
   busy: boolean;
   error: string | null;
   onClose: () => void;
-  onCreateBeer: (beerName: string) => void;
+  onSelectBeer: (beerName: string) => void;
+  onClearBeer: () => void;
   onSelectVerifier: (verifierId: string) => void;
   onRecord: () => void;
   onRetry: () => void;
@@ -64,7 +70,7 @@ type ChugAttemptModalProps = {
 export const ChugAttemptModal = ({
   visible,
   mutualFollowers,
-  selectedBeer,
+  selectedBeerName,
   selectedVerifierId,
   analysisPreview,
   needsManualTiming,
@@ -73,7 +79,8 @@ export const ChugAttemptModal = ({
   busy,
   error,
   onClose,
-  onCreateBeer,
+  onSelectBeer,
+  onClearBeer,
   onSelectVerifier,
   onRecord,
   onRetry,
@@ -93,9 +100,9 @@ export const ChugAttemptModal = ({
       || (follower.username || '').toLowerCase().includes(normalizedVerifierSearch)
     ))
     .slice(0, 20);
-  const canRecord = Boolean(selectedBeer && selectedVerifier && !busy);
-  const canAccept = Boolean(analysisPreview && selectedBeer && selectedVerifier && !busy);
-  const canSubmitManualTiming = Boolean(needsManualTiming && selectedBeer && selectedVerifier && !busy);
+  const canRecord = Boolean(selectedBeerName && selectedVerifier && !busy);
+  const canAccept = Boolean(analysisPreview && selectedBeerName && selectedVerifier && !busy);
+  const canSubmitManualTiming = Boolean(needsManualTiming && selectedBeerName && selectedVerifier && !busy);
 
   useEffect(() => {
     if (!visible) return;
@@ -141,19 +148,30 @@ export const ChugAttemptModal = ({
             <Text style={styles.ruleText}>Chugs are 33cl bottled beers only for now.</Text>
 
             <Text style={styles.sectionTitle}>Beer</Text>
-            {selectedBeer ? (
+            {selectedBeerName ? (
               <View style={[styles.optionRow, styles.optionRowActive]}>
                 <Beer color={colors.background} size={18} />
                 <View style={styles.optionText}>
-                  <Text style={[styles.optionTitle, styles.optionTitleActive]}>{selectedBeer.beer_name}</Text>
-                  <Text style={[styles.optionMeta, styles.optionMetaActive]}>{getBeerLine(selectedBeer)}</Text>
+                  <Text style={[styles.optionTitle, styles.optionTitleActive]}>{selectedBeerName}</Text>
+                  <Text style={[styles.optionMeta, styles.optionMetaActive]}>
+                    {CHUG_REQUIRED_VOLUME} {CHUG_CONTAINER_TYPE} - logged when you save the chug
+                  </Text>
                 </View>
+                <TouchableOpacity
+                  onPress={onClearBeer}
+                  disabled={busy}
+                  accessibilityRole="button"
+                  accessibilityLabel="Change beer"
+                  style={styles.changeButton}
+                >
+                  <Text style={styles.changeButtonText}>Change</Text>
+                </TouchableOpacity>
               </View>
             ) : (
               <AutocompleteInput
                 value={beerSearch}
                 onChangeText={setBeerSearch}
-                onSelectItem={onCreateBeer}
+                onSelectItem={onSelectBeer}
                 data={chugBeerOptions}
                 placeholder="Search bottled beer"
                 icon={<Beer color={colors.textMuted} size={20} />}
@@ -410,6 +428,18 @@ const styles = StyleSheet.create({
   },
   optionMetaActive: {
     color: colors.background,
+  },
+  changeButton: {
+    minHeight: 34,
+    paddingHorizontal: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  changeButtonText: {
+    ...typography.caption,
+    color: colors.background,
+    fontWeight: '800',
+    textDecorationLine: 'underline',
   },
   avatar: {
     width: 34,

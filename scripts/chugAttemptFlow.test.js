@@ -6,6 +6,17 @@ const read = (relativePath) => fs.readFileSync(path.resolve(__dirname, '..', rel
 const hookSource = read('src/lib/useChugAttemptFlow.ts');
 const followersSource = read('src/lib/chugMutualFollowers.ts');
 const storageSource = read('src/lib/chugProofStorage.ts');
+const recordSource = read('src/screens/RecordScreen.tsx');
+const editSource = read('src/screens/EditSessionScreen.tsx');
+
+// One chug flow, shared by the live night and the edit screen.
+for (const [name, source] of [['record', recordSource], ['edit', editSource]]) {
+  assert.match(source, /import \{ useChugAttemptFlow \} from '\.\.\/lib\/useChugAttemptFlow';/, `${name} screen should use the shared chug flow`);
+  assert.match(source, /<ChugAttemptModal \{\.\.\.chugModalProps\} \/>/, `${name} screen should render the modal from the hook`);
+  assert.doesNotMatch(source, /analyzeChugVideo|uploadChugProofVideo|session_chug_attempts|loadMutualFollowers/, `${name} screen should leave the chug flow to the hook`);
+  assert.match(source, /const persistChugBeer = async \(beerName: string\)/, `${name} screen should say how to log the chug beer`);
+  assert.match(source, /const discardChugBeer = async \(beer: SessionBeer\)/, `${name} screen should say how to remove the chug beer`);
+}
 
 assert.match(followersSource, /export const loadMutualFollowers/, 'mutual followers should load from one shared helper');
 assert.match(storageSource, /export const removeChugProofVideo/, 'storage should be able to roll back an uploaded proof');

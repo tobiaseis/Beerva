@@ -8,13 +8,6 @@ const modalSource = fs.readFileSync(path.resolve(__dirname, '..', 'src/component
 assert.match(recordSource, /ChugAttemptModal/, 'record screen should render the chug modal');
 assert.match(recordSource, /import \{ ChugBottleButton \} from '\.\.\/components\/ChugBottleButton';/, 'record screen should import the shared bottle button');
 assert.match(recordSource, /<ChugBottleButton onPress=\{openChugFlow\} \/>/, 'record screen should render the shared bottle button');
-assert.match(recordSource, /ImagePicker\.launchCameraAsync\(\{[\s\S]*mediaTypes:\s*\['videos'\]/, 'record flow should launch camera in video mode');
-assert.match(recordSource, /videoMaxDuration:\s*CHUG_VIDEO_MAX_SECONDS/, 'record flow should cap chug video length');
-assert.match(recordSource, /analyzeChugVideo/, 'record flow should analyze chug video locally');
-assert.match(recordSource, /uploadChugProofVideo/, 'record flow should upload accepted proof video');
-assert.match(recordSource, /\.from\('session_chug_attempts'\)\s*[\s\S]*?\.insert/, 'record flow should insert a chug attempt');
-assert.match(recordSource, /ai_duration_ms:\s*durationMs/, 'record flow should preserve the original AI timing');
-assert.match(recordSource, /type:\s*'chug_verification'/, 'record flow should notify chosen verifier');
 assert.match(modalSource, /mutualFollowers/, 'chug modal should receive mutual followers');
 assert.match(modalSource, /Chugs are 33cl bottled beers only for now\./, 'modal should explain 33cl-only rule');
 assert.match(modalSource, /person_drinking\.png/, 'modal should render the supplied recording-angle illustration');
@@ -44,15 +37,10 @@ assert.match(modalSource, /Your chug is being analyzed\. Be patient\.\.\./, 'ana
 assert.match(modalSource, /Skip ML and send/, 'analysis overlay should let users skip ML and send to the verifier');
 assert.match(modalSource, /onSkipAnalysis/, 'chug modal should expose an analysis skip action');
 assert.match(modalSource, /Send for manual timing/, 'failed detection should allow verifier timing');
-assert.match(recordSource, /const \[chugAnalyzing, setChugAnalyzing\]/, 'record flow should separate analysis progress from general busy state');
-assert.match(recordSource, /const \[chugSkippingAnalysis, setChugSkippingAnalysis\]/, 'record flow should track skip-save progress separately');
-assert.match(recordSource, /chugAnalysisRunRef/, 'record flow should ignore stale analysis results after skipping');
-assert.match(recordSource, /timingSource: 'ai' \| 'pending_manual'/, 'record flow should save timed and pending-manual attempts');
-assert.match(recordSource, /allowWhileBusy\?: boolean/, 'manual skip should be able to save while analysis is busy');
-assert.match(recordSource, /timing_source:\s*timingSource/, 'record insert should persist timing source');
-assert.match(recordSource, /duration_ms:\s*durationMs/, 'record insert should allow missing pending-manual duration');
-assert.match(recordSource, /onSubmitManualTiming=\{sendChugForManualTiming\}/, 'modal should submit preserved failed-analysis proof');
-assert.match(recordSource, /onSkipAnalysis=\{skipChugAnalysis\}/, 'modal should send the recorded proof without waiting for ML');
+assert.match(modalSource, /selectedBeerName: string \| null/, 'modal should show the chosen beer before it is logged');
+assert.match(modalSource, /logged when you save the chug/, 'modal should say the beer is logged only on save');
+assert.match(modalSource, /onClearBeer/, 'modal should let you change the chosen beer');
+assert.doesNotMatch(modalSource, /onCreateBeer/, 'choosing a beer should no longer create a drink');
 
 const addDrinkIndex = recordSource.indexOf('submitLabel="Add Drink"');
 const chugPanelIndex = recordSource.indexOf('<ChugBottleButton');
