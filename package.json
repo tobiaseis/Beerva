@@ -36,6 +36,7 @@
     "test:chug-edit": "node scripts/chugEditSession.test.js",
     "test:chug-review": "node scripts/chugVerificationScreen.test.js",
     "test:chug-feed": "node scripts/chugFeedStats.test.js",
+    "test:chug-flow": "node scripts/chugAttemptFlow.test.js",
     "test:hangover": "node scripts/hangover.test.js",
     "test:app-theme": "node scripts/appThemeTokens.test.js",
     "test:app-theme-screens": "node scripts/appThemeScreens.test.js",

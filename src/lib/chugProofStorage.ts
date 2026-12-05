@@ -105,3 +105,10 @@ export const createChugProofSignedUrl = async (path?: string | null) => {
   if (error) throw error;
   return data.signedUrl;
 };
+
+// Rolls back a proof whose attempt then failed to save. The storage policy lets
+// owners delete files in their own folder.
+export const removeChugProofVideo = async (path: string) => {
+  const { error } = await supabase.storage.from(CHUG_VIDEO_BUCKET).remove([path]);
+  if (error) throw error;
+};
