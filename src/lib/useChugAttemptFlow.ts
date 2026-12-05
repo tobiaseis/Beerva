@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import * as ImagePicker from 'expo-image-picker';
 
 import { CHUG_CONTAINER_TYPE, CHUG_REQUIRED_VOLUME, CHUG_VIDEO_MAX_SECONDS } from './chugAttempts';
-import { analyzeChugVideo } from './chugMediaPipe';
+import { analyzeChugVideo, preloadChugAnalysis } from './chugMediaPipe';
 import { loadMutualFollowers, MutualFollowerProfile } from './chugMutualFollowers';
 import {
   chugVideoFromPickerAsset,
@@ -49,6 +49,7 @@ export const useChugAttemptFlow = ({
   const [chugVisible, setChugVisible] = useState(false);
   const [chugBusy, setChugBusy] = useState(false);
   const [chugAnalyzing, setChugAnalyzing] = useState(false);
+  const [chugAnalysisProgress, setChugAnalysisProgress] = useState<number | null>(null);
   const [chugSkippingAnalysis, setChugSkippingAnalysis] = useState(false);
   const [chugNeedsManualTiming, setChugNeedsManualTiming] = useState(false);
   const [chugError, setChugError] = useState<string | null>(null);
@@ -65,6 +66,7 @@ export const useChugAttemptFlow = ({
     setChugVisible(false);
     setChugBusy(false);
     setChugAnalyzing(false);
+    setChugAnalysisProgress(null);
     setChugSkippingAnalysis(false);
     setChugNeedsManualTiming(false);
     setChugError(null);
@@ -87,6 +89,7 @@ export const useChugAttemptFlow = ({
 
     resetChugFlow();
     setChugVisible(true);
+    preloadChugAnalysis();
 
     try {
       setMutualFollowers(await loadMutualFollowers());
@@ -110,10 +113,15 @@ export const useChugAttemptFlow = ({
     const analysisRunId = chugAnalysisRunRef.current + 1;
     chugAnalysisRunRef.current = analysisRunId;
     setChugAnalyzing(true);
+    setChugAnalysisProgress(0);
     setChugBusy(true);
 
     try {
-      const analysis = await analyzeChugVideo(preparedVideo);
+      const analysis = await analyzeChugVideo(preparedVideo, {
+        onProgress: (fraction) => {
+          if (chugAnalysisRunRef.current === analysisRunId) setChugAnalysisProgress(fraction);
+        },
+      });
       if (chugAnalysisRunRef.current !== analysisRunId) return;
 
       if (!analysis.ok || !analysis.durationMs) {
@@ -144,6 +152,7 @@ export const useChugAttemptFlow = ({
     } finally {
       if (chugAnalysisRunRef.current === analysisRunId) {
         setChugAnalyzing(false);
+        setChugAnalysisProgress(null);
         setChugBusy(false);
       }
     }
@@ -316,6 +325,7 @@ export const useChugAttemptFlow = ({
       analysisPreview: chugAnalysisPreview,
       needsManualTiming: chugNeedsManualTiming,
       analyzing: chugAnalyzing,
+      analysisProgress: chugAnalysisProgress,
       skipAnalysisBusy: chugSkippingAnalysis,
       busy: chugBusy,
       error: chugError,

@@ -59,4 +59,9 @@ for (const prop of ['onSelectBeer: selectChugBeer', 'onClearBeer: clearChugBeer'
   assert.ok(hookSource.includes(prop), `hook should wire ${prop}`);
 }
 
+// Analysis speed and feedback.
+assert.match(hookSource, /setChugVisible\(true\);\s*preloadChugAnalysis\(\);/, 'opening the flow should start loading the models');
+assert.match(hookSource, /onProgress: \(fraction\) => \{\s*if \(chugAnalysisRunRef\.current === analysisRunId\) setChugAnalysisProgress\(fraction\);/, 'progress from a stale run should be ignored');
+assert.match(hookSource, /analysisProgress: chugAnalysisProgress/, 'the modal should get the analysis progress');
+
 console.log('chug attempt flow checks passed');

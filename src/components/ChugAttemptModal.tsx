@@ -53,6 +53,7 @@ type ChugAttemptModalProps = {
   analysisPreview: AnalysisPreview | null;
   needsManualTiming: boolean;
   analyzing: boolean;
+  analysisProgress?: number | null;
   skipAnalysisBusy: boolean;
   busy: boolean;
   error: string | null;
@@ -75,6 +76,7 @@ export const ChugAttemptModal = ({
   analysisPreview,
   needsManualTiming,
   analyzing,
+  analysisProgress = null,
   skipAnalysisBusy,
   busy,
   error,
@@ -264,6 +266,9 @@ export const ChugAttemptModal = ({
             <View style={styles.analysisOverlay}>
               <ActivityIndicator color={colors.primary} size="large" />
               <Text style={styles.analysisTitle}>Your chug is being analyzed. Be patient...</Text>
+              {typeof analysisProgress === 'number' ? (
+                <Text style={styles.analysisProgress}>{Math.round(analysisProgress * 100)}%</Text>
+              ) : null}
               <Text style={styles.analysisHint}>Taking too long? Send the video to your mate for manual timing.</Text>
               <View style={styles.analysisActions}>
                 <AppButton
@@ -520,6 +525,11 @@ const styles = StyleSheet.create({
   analysisTitle: {
     ...typography.h3,
     color: colors.text,
+    textAlign: 'center',
+  },
+  analysisProgress: {
+    ...typography.h2,
+    color: colors.primary,
     textAlign: 'center',
   },
   analysisHint: {
