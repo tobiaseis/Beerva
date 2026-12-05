@@ -38,8 +38,12 @@ const crawlRow = (startedAt) => ({ id: CRAWL_LIVE_ID, user_id: ME, status: 'acti
 
 const boundaryErrors = [];
 
-const openContext = async (browser, { activeSessionStartedAt = null, isAdmin = false, fixedTime = null, crawl = false, rpcOverrides = {}, reducedMotion = false } = {}) => {
+const openContext = async (browser, { activeSessionStartedAt = null, isAdmin = false, fixedTime = null, crawl = false, rpcOverrides = {}, missingRpcs = [], tableOverrides = {}, reducedMotion = false } = {}) => {
+  // A function lets a flow start or end the night on the server mid-run.
+  const liveStartedAt = () => (typeof activeSessionStartedAt === 'function' ? activeSessionStartedAt() : activeSessionStartedAt);
   const mutations = [];
+  // Every read, as path and query, so a flow can check what was fetched.
+  const reads = [];
   const written = new Map();
   // Comment cheers change per browser, so a second tap takes the cheer back
   // like the real server does.
@@ -89,27 +93,35 @@ const openContext = async (browser, { activeSessionStartedAt = null, isAdmin = f
         commentCheerState.set(body?.target_comment_id, next);
         return reply({ cheered: next.cheered, cheers_count: next.count });
       }
+      // A function that is not on the server yet answers as PostgREST does.
+      if (missingRpcs.includes(name)) {
+        return route.fulfill({ status: 404, contentType: 'application/json', headers: CORS, body: JSON.stringify({ code: 'PGRST202', message: `Could not find the function public.${name}`, details: null, hint: null }) });
+      }
       const handler = rpcOverrides[name] || rpc[name];
       return reply(handler ? handler(body) : []);
     }
     const table = url.pathname.slice('/rest/v1/'.length);
+    if (request.method() === 'GET') reads.push(`${table}${url.search}`);
+    const overridden = request.method() === 'GET' && tableOverrides[table] ? tableOverrides[table](url.searchParams) : undefined;
+    if (overridden) return reply(overridden);
+    const activeStartedAt = liveStartedAt();
     if (table === 'sessions' && url.searchParams.get('status') === 'eq.active') {
-      if (!activeSessionStartedAt) return reply([]);
-      const live = activeSession(activeSessionStartedAt);
+      if (!activeStartedAt) return reply([]);
+      const live = activeSession(activeStartedAt);
       return reply([crawl ? { ...live, pub_crawl_id: CRAWL_LIVE_ID, crawl_stop_order: 2, is_crawl_stop: true } : live]);
     }
     // A crawl in progress: stop 1 at Bodega is done, stop 2 is tonight's live session.
     if (table === 'pub_crawls' && url.searchParams.get('status') === 'eq.active') {
-      return reply(crawl && activeSessionStartedAt ? [crawlRow(activeSessionStartedAt)] : []);
+      return reply(crawl && activeStartedAt ? [crawlRow(activeStartedAt)] : []);
     }
     if (table === 'sessions' && (url.searchParams.get('pub_crawl_id') || '').includes(CRAWL_LIVE_ID)) {
-      const startedAt = activeSessionStartedAt || new Date().toISOString();
+      const startedAt = activeStartedAt || new Date().toISOString();
       return reply([
         { id: 'stop-1', pub_crawl_id: CRAWL_LIVE_ID, crawl_stop_order: 1, pub_id: 'pub-bodega', pub_name: 'Bodega', image_url: null, comment: null, started_at: startedAt, ended_at: startedAt, published_at: null, created_at: startedAt },
         { id: LIVE_SESSION_ID, pub_crawl_id: CRAWL_LIVE_ID, crawl_stop_order: 2, pub_id: null, pub_name: 'Kroen', image_url: null, comment: null, started_at: startedAt, ended_at: null, published_at: null, created_at: startedAt },
       ]);
     }
-    if (activeSessionStartedAt && table === 'session_beers' && url.searchParams.get('session_id') === `eq.${LIVE_SESSION_ID}` && request.method() === 'GET') {
+    if (activeStartedAt && table === 'session_beers' && url.searchParams.get('session_id') === `eq.${LIVE_SESSION_ID}` && request.method() === 'GET') {
       return reply(activeSessionBeers);
     }
     if (table === 'profiles' && (url.searchParams.get('select') || '').includes('is_admin')) {
@@ -157,7 +169,7 @@ const openContext = async (browser, { activeSessionStartedAt = null, isAdmin = f
     dialogs.push(dialog.message());
     dialog.dismiss().catch(() => {});
   });
-  return { context, page, errors, mutations, dialogs, realtimeJoins };
+  return { context, page, errors, mutations, reads, dialogs, realtimeJoins };
 };
 
 const visible = async (page, text) => {
@@ -518,6 +530,69 @@ const waitForMutation = async (mutations, table) => {
       await context.close();
     }
 
+    // 14b. Coming back to Log keeps the screen as it was, with no spinner, and
+    // still notices a night that started or ended somewhere else.
+    {
+      // Watches for a full-screen spinner from the tab tap until a while after.
+      const spinnerAfterTap = async (page, tab) => {
+        await page.evaluate(() => {
+          window.__logSpinner = false;
+          const until = performance.now() + 800;
+          const faded = (el) => {
+            for (let node = el; node; node = node.parentElement) if (getComputedStyle(node).opacity === '0') return true;
+            return false;
+          };
+          const tick = () => {
+            const big = Array.from(document.querySelectorAll('[role="progressbar"]')).some((el) => {
+              const box = el.getBoundingClientRect();
+              return box.width >= 30 && box.height >= 30 && !faded(el);
+            });
+            if (big) window.__logSpinner = true;
+            if (performance.now() < until) requestAnimationFrame(tick);
+          };
+          requestAnimationFrame(tick);
+        });
+        await page.getByRole('tab', { name: tab }).click();
+        await page.waitForTimeout(900);
+        return page.evaluate(() => window.__logSpinner);
+      };
+
+      let startedAt = new Date(Date.now() - 84 * 60000).toISOString();
+      const { context, page, errors, dialogs } = await openContext(browser, { activeSessionStartedAt: () => startedAt });
+      await page.goto(`${base}/log`);
+      await page.getByText('Another round?', { exact: true }).waitFor({ timeout: 20000 });
+      await page.getByText('End night', { exact: true }).click();
+      await page.getByPlaceholder('How was it? Tag your mates with @').fill('Back in a sec');
+      // Inactive tabs only fade out, so wait a moment rather than for Home's text.
+      await page.getByRole('tab', { name: /^Home/ }).click();
+      await page.waitForTimeout(400);
+      assert.equal(await spinnerAfterTap(page, /^Live night/), false, 'no spinner when coming back to the night');
+      assert.ok(await visible(page, 'Your night'), 'the review step is still open');
+      assert.equal(await page.getByPlaceholder('How was it? Tag your mates with @').inputValue(), 'Back in a sec', 'the caption is kept');
+      ok('coming back to Log mid-night shows it at once, review and caption as they were');
+
+      // The night ends on another phone.
+      await page.getByRole('tab', { name: /^Home/ }).click();
+      startedAt = null;
+      await page.getByRole('tab', { name: /^Live night/ }).click();
+      await page.getByText('Where are you drinking?', { exact: true }).waitFor({ timeout: 10000 });
+      await page.getByRole('tab', { name: /^Home/ }).click();
+      await page.waitForTimeout(400);
+      // The tab may still read Live night until its timer catches up.
+      assert.equal(await spinnerAfterTap(page, /^(Log|Live night)/), false, 'no spinner when coming back to an idle Log');
+      assert.ok(await visible(page, 'Where are you drinking?'), 'the idle Log is shown');
+
+      // A night starts on another phone.
+      await page.getByRole('tab', { name: /^Me/ }).click();
+      startedAt = new Date(Date.now() - 10 * 60000).toISOString();
+      await page.getByRole('tab', { name: /^(Log|Live night)/ }).click();
+      await page.getByText('Another round?', { exact: true }).waitFor({ timeout: 10000 });
+      ok('coming back to Log notices a night ended or started elsewhere');
+      assert.deepEqual(dialogs, [], 'no pop-ups');
+      assert.deepEqual(errors, []);
+      await context.close();
+    }
+
     // 15. Compete: grouped challenges, movement since Monday, join from the list.
     {
       const { context, page, errors, mutations } = await openContext(browser);
@@ -584,6 +659,91 @@ const waitForMutation = async (mutations, table) => {
       }
       await page.getByLabel('Previous week').waitFor({ timeout: 5000 });
       ok('the recap shows a line per night (day, pubs, units), the totals, reach, streak and who was out');
+      assert.deepEqual(errors, []);
+      await context.close();
+    }
+
+    // 17b. Me's pints chart and top pubs come from the server's monthly and
+    // per-pub totals, not from downloading every drink.
+    {
+      const rpcCalls = [];
+      const { context, page, errors, reads } = await openContext(browser, {
+        rpcOverrides: {
+          get_profile_pint_timeline: (body) => {
+            rpcCalls.push(['get_profile_pint_timeline', body]);
+            return [
+              { month_key: '2026-12', pints: 1.04 },
+              { month_key: '2026-11', pints: 6 },
+              { month_key: '2026-10', pints: 14.25 },
+            ];
+          },
+          get_profile_pub_visits: (body) => {
+            rpcCalls.push(['get_profile_pub_visits', body]);
+            return [
+              { pub_key: 'pub-kroen', pub_id: 'pub-kroen', pub_name: 'Kroen', visit_count: 9 },
+              { pub_key: 'bodega', pub_id: null, pub_name: ' Bodega ', visit_count: 9 },
+              { pub_key: 'nameless', pub_id: null, pub_name: null, visit_count: 2 },
+            ];
+          },
+        },
+      });
+      await page.goto(`${base}/me`);
+      await page.getByText('All time', { exact: true }).waitFor({ timeout: 20000 });
+      await page.getByLabel('Show unique pub details').click();
+      await page.getByText('9 visits', { exact: true }).first().waitFor({ timeout: 10000 });
+      const pubNames = await page.getByText(/^(Kroen|Bodega|Unknown pub)$/).allInnerTexts();
+      assert.deepEqual(pubNames.slice(-3), ['Bodega', 'Kroen', 'Unknown pub'], 'ranked by visits, then name');
+      await page.goto(`${base}/me`);
+      await page.getByLabel('Show true pint details').click();
+      await page.getByText('Pints by month', { exact: true }).waitFor({ timeout: 10000 });
+      for (const text of ['Oct 26', '14.3', 'Nov 26', '6', 'Dec 26', '1']) {
+        await page.getByText(text, { exact: true }).last().waitFor({ timeout: 5000 });
+      }
+      const [timelineCall] = rpcCalls.filter(([name]) => name === 'get_profile_pint_timeline');
+      assert.equal(timelineCall[1].target_user_id, ME);
+      assert.ok(timelineCall[1].client_timezone, 'the chart asks for months in the phone\'s time zone');
+      assert.ok(rpcCalls.some(([name]) => name === 'get_profile_pub_visits'));
+      const historyDownloads = reads.filter((read) => read.startsWith('session_beers?') && read.includes('sessions.user_id'));
+      assert.deepEqual(historyDownloads, [], 'no download of every drink');
+      ok('Me draws the pints chart and top pubs from server totals, without downloading every drink');
+      assert.deepEqual(errors, []);
+      await context.close();
+    }
+
+    // 17c. Before the migration is applied the server functions are missing:
+    // Me still draws the chart and top pubs, from the drinks, as it used to.
+    {
+      const night = (id, pubId, pubName, at) => ({ id, user_id: ME, pub_id: pubId, pub_name: pubName, status: 'published', started_at: at, created_at: at });
+      const kroenOne = night('history-1', 'pub-kroen', 'Kroen', '2026-10-09T18:00:00+00:00');
+      const kroenTwo = night('history-2', 'pub-kroen', 'Kroen', '2026-10-16T18:00:00+00:00');
+      const bodega = night('history-3', null, 'Bodega', '2026-11-13T18:00:00+00:00');
+      const drink = (session, volume, quantity, consumedAt, excluded = false) => ({ session_id: session.id, volume, quantity, excluded_from_stats: excluded, consumed_at: consumedAt, sessions: session });
+      const history = [
+        drink(kroenOne, 'Pint', 2, '2026-10-09T19:00:00+00:00'),
+        drink(kroenTwo, '4cl', 1, '2026-10-16T19:00:00+00:00'),
+        drink(bodega, '50cl', 3, '2026-11-13T19:00:00+00:00'),
+        drink(bodega, '50cl', 9, '2026-11-13T20:00:00+00:00', true),
+      ];
+      const { context, page, errors, reads } = await openContext(browser, {
+        missingRpcs: ['get_profile_pint_timeline', 'get_profile_pub_visits'],
+        tableOverrides: { session_beers: (params) => (params.get('sessions.user_id') === `eq.${ME}` ? history : undefined) },
+      });
+      await page.goto(`${base}/me`);
+      await page.getByText('All time', { exact: true }).waitFor({ timeout: 20000 });
+      await page.getByLabel('Show unique pub details').click();
+      await page.getByText('2 visits', { exact: true }).first().waitFor({ timeout: 10000 });
+      const pubNames = await page.getByText(/^(Kroen|Bodega)$/).allInnerTexts();
+      assert.deepEqual(pubNames.slice(-2), ['Kroen', 'Bodega'], 'Kroen (2 nights) above Bodega (1)');
+      await page.goto(`${base}/me`);
+      await page.getByLabel('Show true pint details').click();
+      await page.getByText('Pints by month', { exact: true }).waitFor({ timeout: 10000 });
+      // October: two pints and a 4cl shot = 1,176 ml. November: three 50cl; the ignored nine are left out.
+      for (const text of ['Oct 26', '2.1', 'Nov 26', '2.6']) {
+        await page.getByText(text, { exact: true }).last().waitFor({ timeout: 5000 });
+      }
+      const historyDownloads = reads.filter((read) => read.startsWith('session_beers?') && read.includes('sessions.user_id'));
+      assert.equal(historyDownloads.length >= 2, true, 'fell back to the drink-by-drink queries');
+      ok('Me still draws the pints chart and top pubs from the drinks while the server functions are missing');
       assert.deepEqual(errors, []);
       await context.close();
     }

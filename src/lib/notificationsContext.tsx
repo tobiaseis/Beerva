@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { supabase } from './supabase';
+import { getCurrentUser } from './authSession';
 import { watchPostgresChanges } from './realtimeChannels';
 
 type NotificationsContextValue = {
@@ -24,7 +25,8 @@ export const NotificationsProvider = ({ children }: { children: React.ReactNode 
   }, [userId]);
 
   const refresh = useCallback(async () => {
-    const { data: { user } } = await supabase.auth.getUser();
+    // The signed-in user comes from the saved session, without a round trip.
+    const user = await getCurrentUser();
     if (!user) {
       setUserId(null);
       setUnreadCount(0);

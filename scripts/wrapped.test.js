@@ -111,7 +111,7 @@ const main = async () => {
     mapWrapped, getWrappedCards, isWrappedOpen, getWrappedCutoff, isSameCutoff,
     formatCount, formatTenth, formatPints, getLitres, getKegLine, getRankLine, plural,
     formatWrappedDay, formatWrappedRange, formatClock, getFirstBeerTimes, getFirstBeerLine,
-    getSplitHeadline, getPeakMonth, getHangoverLine, getPersonalityProof, PERSONALITY_NAMES, MONTH_NAMES,
+    getSplitHeadline, getPeakMonth, getHangoverLine, getShotsLine, getPersonalityProof, PERSONALITY_NAMES, MONTH_NAMES,
     getUpdateLine, formatPubRoute,
   } = wrappedLib;
 
@@ -233,13 +233,26 @@ const main = async () => {
   tied[2].nights = 2;
   assert.equal(getPeakMonth(tied).month, 3, 'then to the earlier month');
   assert.deepEqual(getHangoverLine(wrapped.hangovers), { word: 'Haunted', worstDay: 'Sat 25 Jul', worstLine: 'You gave it a 9, which Beerva calls Pray.' });
+  const meister = 'Over 20 Jägerbombs. A real JÄGERMEISTER, bombing away with more bombs than Baghdad.';
+  const trainee = 'Jägermeister in training. Enough bombs for a few warning shots, not a full invasion.';
+  const sambucant = " Sambuca, though? Sambu-can't.";
+  assert.equal(getShotsLine({ jagerbombs: 9, sambucas: 12 }), 'Under ten Jägerbombs. Less Jägermeister, more Yogameister.');
+  assert.equal(getShotsLine({ jagerbombs: 0, sambucas: 12 }), 'Not one Jägerbomb. Less Jägermeister, more Yogameister.');
+  assert.equal(getShotsLine({ jagerbombs: 9, sambucas: 4 }), "Under ten of each. Part Yogameister, part sambu-can't.");
+  assert.equal(getShotsLine({ jagerbombs: 1, sambucas: 0 }), "Under ten of each. Part Yogameister, part sambu-can't.");
+  assert.equal(getShotsLine({ jagerbombs: 10, sambucas: 12 }), trainee, '10 is in training');
+  assert.equal(getShotsLine({ jagerbombs: 20, sambucas: 12 }), trainee, '20 is not over 20');
+  assert.equal(getShotsLine({ jagerbombs: 15, sambucas: 3 }), trainee + sambucant);
+  assert.equal(getShotsLine({ jagerbombs: 15, sambucas: 0 }), trainee + sambucant);
+  assert.equal(getShotsLine({ jagerbombs: 21, sambucas: 12 }), meister);
+  assert.equal(getShotsLine({ jagerbombs: 31, sambucas: 2 }), meister + sambucant);
   assert.equal(getUpdateLine(wrapped), 'Counted up to Mon 14 Dec. It updates every Monday.');
   assert.equal(getUpdateLine({ isFinal: true, cutoff: '2027-01-01T05:00:00+00:00' }), 'The whole of 2026, start to finish.');
   assert.equal(formatPubRoute(['Bodega']), 'At Bodega.');
   assert.equal(formatPubRoute(['Bodega', 'Kroen']), 'Bodega, then Kroen.');
   assert.equal(formatPubRoute(['Bodega', 'Kroen', 'Næste Bar']), 'Bodega, Kroen, then Næste Bar.');
   assert.equal(formatPubRoute([]), '');
-  console.log('ok   card copy: split headline, peak month ties, hangover words, update line, pub route');
+  console.log('ok   card copy: split headline, peak month ties, hangover words, shots, update line, pub route');
 
   // Personality proof lines.
   const proof = (type, extra = {}) => getPersonalityProof({ ...wrapped.personality, type, ...extra });

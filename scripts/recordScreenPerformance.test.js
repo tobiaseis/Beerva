@@ -51,3 +51,18 @@ assert.match(
   /pubRefreshingNearby \? \([\s\S]*?Checking nearby pubs/,
   'RecordScreen should show a non-blocking nearby refresh hint'
 );
+assert.match(
+  source,
+  /useFocusEffect\(\s*useCallback\(\(\) => \{\s*fetchActiveSession\(\{ background: true \}\);/,
+  'coming back to the Log tab checks for a changed night in the background'
+);
+assert.match(
+  source,
+  /const quiet = background && hasLoadedActiveRef\.current;[\s\S]*?if \(!quiet\) setLoadingActive\(true\);/,
+  'only the first load (and reloads after a failed change) cover Log with the spinner'
+);
+assert.match(
+  source,
+  /if \(quiet && \(session\?\.id \?\? null\) === shownSessionId\) return;/,
+  'a background check that finds the same night keeps the screen, drafts and sheets as they are'
+);

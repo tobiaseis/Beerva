@@ -81,6 +81,7 @@ import {
   updateCurrentCrawlStopPub,
 } from '../lib/pubCrawlsApi';
 import { supabase } from '../lib/supabase';
+import { getCurrentUser } from '../lib/authSession';
 import { getCurrentTimezone } from '../lib/timezone';
 import { fetchProfileStats } from '../lib/profileStatsApi';
 import { didUnlockAllTrophies, getTrophies } from '../lib/profileStats';
@@ -225,6 +226,11 @@ export const RecordScreen = ({ navigation }: any) => {
   const [mutualFollowers, setMutualFollowers] = useState<MutualFollowerProfile[]>([]);
 
   const [loadingActive, setLoadingActive] = useState(true);
+  // Which night is on screen, read by background checks when they answer.
+  const activeSessionIdRef = useRef<string | null>(null);
+  activeSessionIdRef.current = activeSession?.id ?? null;
+  const hasLoadedActiveRef = useRef(false);
+  const activeLoadRequestIdRef = useRef(0);
   const [starting, setStarting] = useState(false);
   const [addingBeer, setAddingBeer] = useState(false);
   const [ending, setEnding] = useState(false);
@@ -489,10 +495,28 @@ export const RecordScreen = ({ navigation }: any) => {
     setExistingImageUrl(photoDrafts[0]?.persistedUrl || session.image_url || null);
   }, []);
 
-  const fetchActiveSession = useCallback(async () => {
+  // Coming back to the Log tab runs a background check (`background: true`):
+  // the screen stays as it is, with no spinner, and only reloads if a night
+  // started or ended somewhere else (another device, or the stale-session
+  // cleanup). The first load, and reloads after a failed change, still cover
+  // the screen with a spinner and rebuild it from the server.
+  const fetchActiveSession = useCallback(async ({ background = false }: { background?: boolean } = {}) => {
+    const quiet = background && hasLoadedActiveRef.current;
+    const requestId = activeLoadRequestIdRef.current + 1;
+    activeLoadRequestIdRef.current = requestId;
+    const shownSessionId = activeSessionIdRef.current;
+    // A newer load wins. So does a night started or ended on this screen
+    // while a background check was out: the check's answer is older.
+    const outdated = () => (
+      requestId !== activeLoadRequestIdRef.current
+      || (quiet && activeSessionIdRef.current !== shownSessionId)
+    );
+
     try {
-      setLoadingActive(true);
-      const { data: { user } } = await supabase.auth.getUser();
+      if (!quiet) setLoadingActive(true);
+      // The signed-in user comes from the saved session, without a round trip.
+      const user = await getCurrentUser();
+      if (outdated()) return;
       if (!user) {
         resetActiveState();
         return;
@@ -507,8 +531,12 @@ export const RecordScreen = ({ navigation }: any) => {
         .limit(1);
 
       if (error) throw error;
+      if (outdated()) return;
 
       const session = (data || [])[0] as ActiveSession | undefined;
+      // Same night as on screen, or still no night: keep the screen, drafts
+      // and open sheets just as they are.
+      if (quiet && (session?.id ?? null) === shownSessionId) return;
       if (!session) {
         resetActiveState();
         return;
@@ -532,15 +560,21 @@ export const RecordScreen = ({ navigation }: any) => {
       setActiveCrawl(nextActiveCrawl);
     } catch (error: any) {
       console.error('Active session fetch error:', error);
-      showAlert('Could not load session', error?.message || 'Please try again.');
+      // A failed background check leaves the screen as it was; no pop-up.
+      if (!quiet) {
+        showAlert('Could not load session', error?.message || 'Please try again.');
+      }
     } finally {
-      setLoadingActive(false);
+      if (requestId === activeLoadRequestIdRef.current) {
+        hasLoadedActiveRef.current = true;
+        setLoadingActive(false);
+      }
     }
   }, [fetchActivePubCrawl, fetchActiveSessionPhotos, fetchSessionBeers, resetActiveState]);
 
   useFocusEffect(
     useCallback(() => {
-      fetchActiveSession();
+      fetchActiveSession({ background: true });
     }, [fetchActiveSession])
   );
 
