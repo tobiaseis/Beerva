@@ -11,7 +11,7 @@ import {
   View,
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
-import { ArrowLeft, Beer, Camera, CheckCircle2, Download, Home, Images, LocateFixed, MapPin, MessageSquare, PlusCircle, Route, Sparkles, Star, X } from 'lucide-react-native';
+import { Beer, Camera, CheckCircle2, Download, Home, Images, LocateFixed, MapPin, MessageSquare, PlusCircle, Route, Sparkles, Star, X } from 'lucide-react-native';
 import * as ImagePicker from 'expo-image-picker';
 
 import { AppButton } from '../components/AppButton';
@@ -85,7 +85,7 @@ import { getCurrentTimezone } from '../lib/timezone';
 import { fetchProfileStats } from '../lib/profileStatsApi';
 import { didUnlockAllTrophies, getTrophies } from '../lib/profileStats';
 import { useFocused } from '../lib/useFocused';
-import { formatLiveDuration, notifyActiveSessionChanged } from '../lib/activeSessionClock';
+import { notifyActiveSessionChanged } from '../lib/activeSessionClock';
 import { pickQuickAddDrinks, pickRecentPubs, QuickAddDrink, summarizeNight, toQuickAddDraft } from '../lib/logNight';
 import { useLogHistory } from '../lib/useLogHistory';
 import { LiveNightHeader } from './log/LiveNightHeader';
@@ -244,15 +244,12 @@ export const RecordScreen = ({ navigation }: any) => {
   const [rouletteLoading, setRouletteLoading] = useState(false);
   const [rouletteError, setRouletteError] = useState<string | null>(null);
   const [roulettePubs, setRoulettePubs] = useState<PubRecord[]>([]);
-  // Log steps: live night by default; publishOpen shows the post review.
-  const [publishOpen, setPublishOpen] = useState(false);
   const [captionOpen, setCaptionOpen] = useState(false);
   const [otherDrinkOpen, setOtherDrinkOpen] = useState(false);
   const [quickAddingKey, setQuickAddingKey] = useState<string | null>(null);
   const [startAsCrawl, setStartAsCrawl] = useState(false);
   const [matesNotified, setMatesNotified] = useState(false);
   const logHistory = useLogHistory();
-  const scrollRef = useRef<ScrollView>(null);
 
   const pubSearchCache = useRef<Map<string, PubRecord[]>>(new Map());
   const pubSearchAbort = useRef<AbortController | null>(null);
@@ -451,7 +448,6 @@ export const RecordScreen = ({ navigation }: any) => {
     photoWarningBypassAction.current = null;
     lastSavedComment.current = { sessionId: null, comment: '' };
     persistedPhotoUrls.current = [];
-    setPublishOpen(false);
     setCaptionOpen(false);
     setOtherDrinkOpen(false);
     setQuickAddingKey(null);
@@ -983,7 +979,6 @@ export const RecordScreen = ({ navigation }: any) => {
       persistedPhotoUrls.current = [];
       setPub('');
       setSelectedPub(null);
-      setPublishOpen(false);
       setMatesNotified(true);
       hapticSuccess();
       if (startAsCrawl) {
@@ -1216,27 +1211,6 @@ export const RecordScreen = ({ navigation }: any) => {
     } finally {
       setQuickAddingKey(null);
     }
-  };
-
-  // "End night" opens the review step; posting happens from there.
-  const openPublish = () => {
-    if (sessionBeers.length === 0) {
-      showAlert(
-        'Add a drink first',
-        activeCrawl
-          ? 'The current stop needs at least one drink before ending the crawl.'
-          : 'A session needs at least one drink before it can be posted.'
-      );
-      return;
-    }
-    saveActiveSessionComment(comment);
-    setPublishOpen(true);
-    scrollRef.current?.scrollTo({ y: 0, animated: false });
-  };
-
-  const closePublish = () => {
-    setPublishOpen(false);
-    scrollRef.current?.scrollTo({ y: 0, animated: false });
   };
 
   const loadMutualFollowers = async () => {
@@ -2559,8 +2533,9 @@ export const RecordScreen = ({ navigation }: any) => {
         </TouchableOpacity>
         <View style={styles.endButtonWrap}>
           <AppButton
-            label="End night"
-            onPress={openPublish}
+            label={activeCrawl ? 'Post crawl' : 'Post night'}
+            onPress={activeCrawl ? handleEndPubCrawl : endSession}
+            loading={activeCrawl ? crawlBusy && photoWarningAction !== 'end' : ending}
             disabled={cancelling}
           />
         </View>
@@ -2568,72 +2543,8 @@ export const RecordScreen = ({ navigation }: any) => {
     </View>
   );
 
-  const renderPublish = (session: ActiveSession) => {
-    const timeOut = nightStartedAt ? formatLiveDuration(nightStartedAt) : null;
-    return (
-      <View style={styles.live}>
-        <TouchableOpacity
-          style={styles.backLink}
-          onPress={closePublish}
-          activeOpacity={0.72}
-          accessibilityRole="button"
-          accessibilityLabel="Back to the night"
-        >
-          <ArrowLeft color={colors.textMuted} size={18} />
-          <Text style={styles.backLinkText}>Back to the night</Text>
-        </TouchableOpacity>
-        <View>
-          <Text style={styles.heroTitle}>{activeCrawl ? 'Wrap up the crawl' : 'Your night'}</Text>
-          <Text style={styles.heroSubtitle}>
-            {activeCrawl
-              ? `Last stop: ${session.pub_name}. Earlier stops are already saved.`
-              : `At ${session.pub_name}. Check the tab, add a caption, then post it.`}
-          </Text>
-        </View>
-
-        <NightTab
-          title={activeCrawl ? `Stop ${crawlStopNumber}, ${session.pub_name}` : session.pub_name}
-          beers={sessionBeers}
-          totals={nightTotals}
-          timeOut={timeOut}
-          readOnly
-        />
-
-        {renderCaptionComposer()}
-
-        {selectedImages.length === 0 ? (
-          <TouchableOpacity
-            style={styles.photoNudge}
-            onPress={() => setPhotoChoiceVisible(true)}
-            disabled={savingPhoto}
-            activeOpacity={0.78}
-            accessibilityRole="button"
-            accessibilityLabel="Add a photo to your post"
-          >
-            <View style={styles.photoNudgeIcon}>
-              {savingPhoto ? <ActivityIndicator color={colors.primary} size="small" /> : <Camera color={colors.primary} size={20} />}
-            </View>
-            <View style={styles.photoNudgeText}>
-              <Text style={styles.photoNudgeTitle}>{savingPhoto ? 'Saving photo...' : 'Add a photo'}</Text>
-              <Text style={styles.photoNudgeHint}>Show your mates what the night looked like.</Text>
-            </View>
-          </TouchableOpacity>
-        ) : renderPhotoStrip()}
-
-        {renderBuddies(session)}
-
-        <AppButton
-          label={activeCrawl ? 'Post the crawl' : 'Post your night'}
-          onPress={activeCrawl ? handleEndPubCrawl : endSession}
-          loading={activeCrawl ? crawlBusy && photoWarningAction !== 'end' : ending}
-        />
-      </View>
-    );
-  };
-
   return (
     <ScrollView
-      ref={scrollRef}
       style={styles.container}
       contentContainerStyle={[styles.scrollContent, { paddingTop: screenTopBarPaddingTop, paddingBottom: tabContentPaddingBottom }]}
       contentInsetAdjustmentBehavior="automatic"
@@ -2641,7 +2552,7 @@ export const RecordScreen = ({ navigation }: any) => {
       nestedScrollEnabled
     >
       <View style={styles.content}>
-        {!activeSession ? renderIdle() : publishOpen ? renderPublish(activeSession) : renderLive(activeSession)}
+        {!activeSession ? renderIdle() : renderLive(activeSession)}
       </View>
 
       <ChugAttemptModal
@@ -2902,10 +2813,6 @@ const styles = StyleSheet.create({
   },
   heroTitle: {
     ...typography.h1,
-  },
-  heroSubtitle: {
-    ...typography.caption,
-    marginTop: 4,
   },
   stepTitle: {
     ...typography.h2,
@@ -3242,52 +3149,6 @@ const styles = StyleSheet.create({
     ...typography.caption,
     fontFamily: fontFamily.bodySemiBold,
     color: colors.text,
-  },
-  backLink: {
-    alignSelf: 'flex-start',
-    minHeight: 44,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  backLinkText: {
-    ...typography.caption,
-    fontFamily: fontFamily.bodySemiBold,
-  },
-  photoNudge: {
-    minHeight: 64,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    borderRadius: radius.xl,
-    borderWidth: 1,
-    borderStyle: 'dashed',
-    borderColor: colors.primaryBorder,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-  },
-  photoNudgeIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.primarySoft,
-  },
-  photoNudgeText: {
-    flex: 1,
-    minWidth: 0,
-  },
-  photoNudgeTitle: {
-    ...typography.body,
-    fontFamily: fontFamily.bodySemiBold,
-    color: colors.primary,
-    lineHeight: 21,
-  },
-  photoNudgeHint: {
-    ...typography.caption,
-    fontSize: 13,
-    lineHeight: 18,
   },
   photoStripBlock: {
     marginTop: -4,

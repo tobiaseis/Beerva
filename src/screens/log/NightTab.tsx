@@ -29,10 +29,6 @@ type NightTabProps = {
   title: string;
   beers: SessionBeer[];
   totals: NightTotals;
-  // "1:24" on the publish summary.
-  timeOut?: string | null;
-  // Summary only, no quantity controls.
-  readOnly?: boolean;
   emptyText?: string;
   onIncrement?: (beer: SessionBeer) => void;
   onDecrement?: (beer: SessionBeer) => void;
@@ -40,13 +36,11 @@ type NightTabProps = {
 };
 
 // Tonight's drinks as a bar tab: one line per drink with its count controls,
-// then the totals. The same receipt, read-only, is the publish summary.
+// then the totals.
 export const NightTab = ({
   title,
   beers,
   totals,
-  timeOut,
-  readOnly = false,
   emptyText = 'Nothing on the tab yet.',
   onIncrement,
   onDecrement,
@@ -65,45 +59,43 @@ export const NightTab = ({
             <SubmissionStatusChip status={beer.beverage_submission_status} />
           </View>
         </View>
-        {readOnly ? null : (
-          <View style={styles.beerRowActions}>
-            <View style={styles.quantityControls}>
-            {/* 44 px to tap; the 30 px circles match the post editor's stepper. */}
-            <TouchableOpacity
-              style={styles.touchTarget}
-              onPress={() => onDecrement?.(beer)}
-              disabled={!canDecrementBeerQuantity(beer)}
-              accessibilityRole="button"
-              accessibilityLabel={`Remove one ${beer.beer_name}`}
-              accessibilityState={{ disabled: !canDecrementBeerQuantity(beer) }}
-            >
-              <View style={[styles.quantityButton, canDecrementBeerQuantity(beer) ? null : styles.quantityButtonDisabled]}>
-                <Minus color={canDecrementBeerQuantity(beer) ? colors.paperInk : colors.paperMuted} size={15} />
-              </View>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={styles.touchTarget}
-              onPress={() => onIncrement?.(beer)}
-              accessibilityRole="button"
-              accessibilityLabel={`Add one more ${beer.beer_name}`}
-            >
-              <View style={styles.quantityButton}>
-                <Plus color={colors.paperInk} size={15} />
-              </View>
-            </TouchableOpacity>
+        <View style={styles.beerRowActions}>
+          <View style={styles.quantityControls}>
+          {/* 44 px to tap; the 30 px circles match the post editor's stepper. */}
+          <TouchableOpacity
+            style={styles.touchTarget}
+            onPress={() => onDecrement?.(beer)}
+            disabled={!canDecrementBeerQuantity(beer)}
+            accessibilityRole="button"
+            accessibilityLabel={`Remove one ${beer.beer_name}`}
+            accessibilityState={{ disabled: !canDecrementBeerQuantity(beer) }}
+          >
+            <View style={[styles.quantityButton, canDecrementBeerQuantity(beer) ? null : styles.quantityButtonDisabled]}>
+              <Minus color={canDecrementBeerQuantity(beer) ? colors.paperInk : colors.paperMuted} size={15} />
             </View>
-            <TouchableOpacity
-              style={styles.touchTarget}
-              onPress={() => onRemove?.(beer)}
-              accessibilityRole="button"
-              accessibilityLabel={`Remove ${beer.beer_name}`}
-            >
-              <View style={styles.removeButton}>
-                <Trash2 color={PAPER_DANGER} size={16} />
-              </View>
-            </TouchableOpacity>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.touchTarget}
+            onPress={() => onIncrement?.(beer)}
+            accessibilityRole="button"
+            accessibilityLabel={`Add one more ${beer.beer_name}`}
+          >
+            <View style={styles.quantityButton}>
+              <Plus color={colors.paperInk} size={15} />
+            </View>
+          </TouchableOpacity>
           </View>
-        )}
+          <TouchableOpacity
+            style={styles.touchTarget}
+            onPress={() => onRemove?.(beer)}
+            accessibilityRole="button"
+            accessibilityLabel={`Remove ${beer.beer_name}`}
+          >
+            <View style={styles.removeButton}>
+              <Trash2 color={PAPER_DANGER} size={16} />
+            </View>
+          </TouchableOpacity>
+        </View>
       </View>
     ))}
     <ReceiptRule />
@@ -113,7 +105,6 @@ export const NightTab = ({
     {totals.averageAbv !== null ? (
       <ReceiptRow label="Avg ABV" value={`${formatNumber(totals.averageAbv)}%`} />
     ) : null}
-    {timeOut ? <ReceiptRow label="Time out" value={timeOut} /> : null}
   </Receipt>
 );
 

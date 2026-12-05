@@ -122,17 +122,16 @@ const {
   assert.match(tab, /label="Units"/, 'live units total');
   assert.match(record, /<ChugBottleButton onPress=\{openChugFlow\} \/>/);
   assert.match(record, /<DrinkingBuddiesPicker/);
-  assert.match(record, /label="End night"[\s\S]*?onPress=\{openPublish\}/, 'End night is the brass primary action');
+  assert.match(record, /<AppButton\s+label=\{activeCrawl \? 'Post crawl' : 'Post night'\}\s+onPress=\{activeCrawl \? handleEndPubCrawl : endSession\}/, 'one tap on the brass button posts the night or the crawl');
   assert.match(record, /Move to next bar/);
   assert.match(record, /styles\.crawlConvertButton/);
 
-  // Publish: summary, caption, photo nudge, then post.
-  assert.match(record, /publishOpen \?/);
-  assert.match(record, /<NightTab[\s\S]*?readOnly/);
+  // Posting: no separate review step. The caption, photos and buddies all
+  // live on the night itself, so one tap posts it.
+  for (const gone of ['publishOpen', 'openPublish', 'renderPublish', 'Back to the night', 'label="End night"', "'Post your night'", "'Post the crawl'"]) {
+    assert.ok(!record.includes(gone), `the review step is gone: ${gone}`);
+  }
   assert.match(record, /renderCaptionComposer\(\)/);
-  assert.match(record, /label=\{activeCrawl \? 'Post the crawl' : 'Post your night'\}/);
-  assert.match(record, /onPress=\{activeCrawl \? handleEndPubCrawl : endSession\}/);
-  assert.match(record, /Back to the night/);
   // Crawl stops keep their own caption during the night.
   assert.match(record, /activeCrawl \|\| captionOpen \? renderCaptionComposer\(\)/);
 
