@@ -29,6 +29,28 @@ const isHtmlResponse = (response) => {
   return (response.headers.get('Content-Type') || '').toLowerCase().includes('text/html');
 };
 
+// MediaPipe's code and models for chug timing (about 19 MB) come from CDNs.
+// src/lib/chugMediaPipe.ts pins every URL to an exact version, so the files
+// are kept for good, in their own cache that survives app updates.
+const MEDIAPIPE_CACHE = 'beerva-mediapipe-v1';
+const MEDIAPIPE_URL_PREFIXES = [
+  'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@',
+  'https://storage.googleapis.com/mediapipe-models/',
+  'https://storage.googleapis.com/mediapipe-tasks/',
+];
+const isMediaPipeAsset = (url) => MEDIAPIPE_URL_PREFIXES.some((prefix) => url.startsWith(prefix));
+
+const serveMediaPipeAsset = async (event) => {
+  const cache = await caches.open(MEDIAPIPE_CACHE);
+  const cached = await cache.match(event.request);
+  if (cached) return cached;
+  const response = await fetch(event.request);
+  if (response.ok) {
+    event.waitUntil(cache.put(event.request, response.clone()).catch(() => null));
+  }
+  return response;
+};
+
 // Same-origin scripts the page loads at startup.
 const startupScriptsOf = (html) => [...html.matchAll(/<script[^>]*\ssrc="(\/[^"]+)"/g)].map((match) => match[1]);
 
@@ -105,7 +127,7 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
     const cacheNames = await caches.keys();
-    await Promise.all(cacheNames.filter((name) => name !== CACHE_NAME).map((name) => caches.delete(name)));
+    await Promise.all(cacheNames.filter((name) => name !== CACHE_NAME && name !== MEDIAPIPE_CACHE).map((name) => caches.delete(name)));
     await self.clients.claim();
   })());
 });
@@ -167,6 +189,11 @@ const openApp = async (event) => {
 };
 
 self.addEventListener('fetch', (event) => {
+  if (event.request.method === 'GET' && isMediaPipeAsset(event.request.url)) {
+    event.respondWith(serveMediaPipeAsset(event));
+    return;
+  }
+
   // Only handle GET requests for our origin
   if (event.request.method !== 'GET' || !event.request.url.startsWith(self.location.origin)) {
     return;

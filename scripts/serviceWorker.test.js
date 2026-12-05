@@ -139,7 +139,7 @@ const loadWorker = (sw, { caches, server }) => {
   worker.fetch = async (pathname, mode = 'no-cors') => {
     const event = extendable();
     let responded = null;
-    event.request = { url: `${ORIGIN}${pathname}`, method: 'GET', mode };
+    event.request = { url: /^https?:/.test(pathname) ? pathname : `${ORIGIN}${pathname}`, method: 'GET', mode };
     event.respondWith = (promise) => { responded = promise; };
     handlers.fetch(event);
     const response = responded ? await responded : null;
@@ -280,6 +280,32 @@ const run = async () => {
     server.offline = true;
     const { response } = await worker.fetch('/', 'navigate');
     assert.equal(response.status, 503, 'offline with nothing cached gives an error page, not a crash');
+  }
+
+  // --- MediaPipe for chug timing -------------------------------------------------
+  {
+    const MODEL = 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task';
+    const caches = createCaches();
+    const server = createServer({ ...a.files, '/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task': 'face model' });
+    const worker = loadWorker(a.sw, { caches, server });
+    await worker.install();
+    await worker.activate();
+
+    const first = await worker.fetch(MODEL, 'cors');
+    await first.background;
+    assert.equal(await first.response.text(), 'face model', 'a MediaPipe file comes from the network the first time');
+    server.offline = true;
+    const again = await worker.fetch(MODEL, 'cors');
+    assert.equal(await again.response.text(), 'face model', 'and from the cache after that, even offline');
+    const elsewhere = await worker.fetch('https://example.com/script.js');
+    assert.equal(elsewhere.response, null, 'other sites are left to the browser');
+
+    server.offline = false;
+    const next = loadWorker(b.sw, { caches, server: createServer(b.files) });
+    await next.install();
+    await next.activate();
+    assert.ok([...caches.stores.keys()].includes('beerva-mediapipe-v1'), 'an app update keeps the MediaPipe files');
+    assert.ok(!caches.stores.has(a.cacheName), 'while the old app version is removed');
   }
 
   // --- Activate ----------------------------------------------------------------
