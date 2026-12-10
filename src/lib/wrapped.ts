@@ -469,7 +469,8 @@ export const getPersonalityProof = (personality: WrappedPersonality) => {
     case 'explorer':
       return `You tried ${formatCount(personality.distinctBeers)} different beers.`;
     case 'pub_crawler':
-      return personality.distinctPubs / 15 >= personality.crawlNights / 3
+      // The pub-crawler bars from wrapped_pick_personality: 60 pubs or 4 crawl nights.
+      return personality.distinctPubs / 60 >= personality.crawlNights / 4
         ? `${formatCount(personality.distinctPubs)} different pubs this year.`
         : `${formatCount(personality.crawlNights)} nights with 3 or more pubs.`;
     case 'night_owl':

@@ -67,6 +67,8 @@ for (const name of ['beerva_serving_volume_ml', 'beerva_challenge_progress_value
 const wrappedSql = fs.readFileSync(path.join(migrationsDir, '20261202120000_add_wrapped.sql'), 'utf8');
 await db.exec(wrappedSql);
 await db.exec(wrappedSql);
+// Bars retuned on the real mix before launch.
+await db.exec(fs.readFileSync(path.join(migrationsDir, '20261210120000_tune_wrapped_personality.sql'), 'utf8'));
 console.log('ok   wrapped migration applies cleanly (and re-applies)');
 
 const q = async (sql, params = []) => (await db.query(sql, params)).rows;
@@ -122,14 +124,15 @@ const pick = (m) => one(
   [m.share ?? 0, m.beers ?? 0, m.pubs ?? 0, m.crawls ?? 0, m.median ?? 0, m.weekend ?? 0, m.shots ?? 0]
 );
 assert.equal(await pick({}), 'regular');
-assert.equal(await pick({ share: 0.49, beers: 19, pubs: 14, crawls: 2, median: 959, weekend: 0.79, shots: 0.099 }), 'regular', 'nothing reaches 1.0');
-assert.equal(await pick({ share: 0.5, beers: 20 }), 'loyalist', 'a tie goes to the earlier type');
-assert.equal(await pick({ share: 0.5, beers: 21 }), 'explorer', 'the stronger type wins');
-assert.equal(await pick({ crawls: 3 }), 'pub_crawler', 'three nights with 3+ pubs');
-assert.equal(await pick({ pubs: 15 }), 'pub_crawler', '15 different pubs');
-assert.equal(await pick({ median: 1000 }), 'night_owl');
-assert.equal(await pick({ weekend: 0.9 }), 'weekend_warrior');
-assert.equal(await pick({ shots: 0.2, weekend: 1 }), 'party_starter', '2.0 beats 1.25');
+assert.equal(await pick({ share: 0.49, beers: 24, pubs: 59, crawls: 3, median: 779, weekend: 0.69, shots: 0.049 }), 'regular', 'nothing reaches 1.0');
+assert.equal(await pick({ share: 0.5, beers: 25 }), 'loyalist', 'a tie goes to the earlier type');
+assert.equal(await pick({ share: 0.5, beers: 26 }), 'explorer', 'the stronger type wins');
+assert.equal(await pick({ crawls: 4 }), 'pub_crawler', 'four nights with 3+ pubs');
+assert.equal(await pick({ pubs: 60 }), 'pub_crawler', '60 different pubs');
+assert.equal(await pick({ share: 0.3, beers: 18, pubs: 41, crawls: 1, median: 700, weekend: 0.5 }), 'regular', 'many pubs, one at a time, is not a crawl');
+assert.equal(await pick({ median: 800 }), 'night_owl', 'first beer after 19:00');
+assert.equal(await pick({ weekend: 0.75 }), 'weekend_warrior');
+assert.equal(await pick({ shots: 0.1, weekend: 1 }), 'party_starter', '2.0 beats 1.43');
 console.log('ok   personality: strongest type at 1.0 or more, ties by list order, else The Regular');
 
 // Fixture year. Me: four nights out in 2026, plus nights outside the window.

@@ -261,6 +261,8 @@ const main = async () => {
   assert.equal(proof('explorer', { distinctBeers: 27 }), 'You tried 27 different beers.');
   assert.equal(proof('pub_crawler', { distinctPubs: 23, crawlNights: 1 }), '23 different pubs this year.');
   assert.equal(proof('pub_crawler', { distinctPubs: 6, crawlNights: 4 }), '4 nights with 3 or more pubs.');
+  assert.equal(proof('pub_crawler', { distinctPubs: 89, crawlNights: 13 }), '13 nights with 3 or more pubs.', 'crawl nights lead');
+  assert.equal(proof('pub_crawler', { distinctPubs: 64, crawlNights: 2 }), '64 different pubs this year.');
   assert.equal(proof('night_owl', { medianFirstMinutes: 1000 }), 'Your first beer usually lands at 22:40.');
   assert.equal(proof('weekend_warrior', { weekendShare: 0.857 }), '86% of your nights were Fridays and Saturdays.');
   assert.equal(proof('party_starter'), 'Jägerbombs and sambucas were 20% of your drinks.');
