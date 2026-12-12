@@ -455,9 +455,26 @@ const waitForMutation = async (mutations, table) => {
 
       assert.equal(await page.getByText('End night', { exact: true }).count(), 0, 'there is no separate End night step');
       assert.ok(await page.getByText('Post night', { exact: true }).count() === 1, 'Post night is on the live night');
+      const photoCard = page.getByLabel('Add a photo of tonight');
+      await photoCard.waitFor({ timeout: 10000 });
+      const cardBox = await photoCard.boundingBox();
+      assert.ok(cardBox && cardBox.height >= 72 && cardBox.width >= 300, `the Add a photo card is big: ${JSON.stringify(cardBox)}`);
+      ok('a night without a photo shows a big Add a photo card');
+
       await page.getByLabel('Write a caption').click();
       await page.getByPlaceholder('How was it? Tag your mates with @').fill('Julefrokost warm-up');
       await page.getByText('Post night', { exact: true }).click();
+      await page.getByText('Are you sure you want to post without a photo?', { exact: true }).waitFor({ timeout: 10000 });
+      assert.equal(mutations.filter((m) => m.table === 'sessions' && m.body && m.body.status === 'published').length, 0, 'nothing is posted while it asks');
+      await page.getByRole('button', { name: 'Add a photo', exact: true }).click();
+      await page.getByText('Add Photo', { exact: true }).waitFor({ timeout: 10000 });
+      ok('Post night without a photo asks first, and Add a photo opens the photo picker');
+      // The picker opens over the fading warning; its Close is the top one.
+      await page.getByRole('button', { name: 'Close', exact: true }).last().click();
+      await page.getByText('Add Photo', { exact: true }).waitFor({ state: 'hidden', timeout: 10000 });
+      await page.getByText('Post night', { exact: true }).click();
+      await page.getByText('Are you sure you want to post without a photo?', { exact: true }).waitFor({ timeout: 10000 });
+      await page.getByText('Post anyway', { exact: true }).click();
       try {
         await page.waitForURL((url) => url.pathname === '/', { timeout: 20000, waitUntil: 'commit' });
       } catch (error) {
@@ -466,7 +483,7 @@ const waitForMutation = async (mutations, table) => {
       const published = mutations.find((m) => m.method === 'PATCH' && m.table === 'sessions' && m.body && m.body.status === 'published');
       assert.ok(published, 'posting publishes the session');
       assert.equal(published.body.comment, 'Julefrokost warm-up');
-      ok('one tap on Post night publishes the night with its caption and lands on Home');
+      ok('Post anyway publishes the night with its caption and lands on Home');
       assert.deepEqual(errors, []);
       await context.close();
     }
@@ -490,18 +507,18 @@ const waitForMutation = async (mutations, table) => {
       assert.ok(await visible(page, 'Wrong pub? Change it'), 'the current stop can still be changed');
       await page.getByLabel('Move to next bar').click();
       await page.getByText('Are you sure you want to move on without a photo?', { exact: true }).waitFor({ timeout: 10000 });
-      await page.getByText('Move On', { exact: true }).click();
+      await page.getByText('Move on', { exact: true }).click();
       await page.getByText('Where to next?', { exact: true }).waitFor({ timeout: 10000 });
       ok('a crawl keeps the stop caption, change pub, the no-photo check and Where to next');
       await page.getByText('Cancel', { exact: true }).first().click();
       await page.getByText('Post crawl', { exact: true }).click();
-      await page.getByText('Are you sure you want to move on without a photo?', { exact: true }).waitFor({ timeout: 10000 });
+      await page.getByText('Are you sure you want to post without a photo?', { exact: true }).waitFor({ timeout: 10000 });
       const publishCall = page.waitForRequest((request) => request.url().includes('/rpc/publish_pub_crawl'), { timeout: 15000 });
-      await page.getByText('Move On', { exact: true }).click();
+      await page.getByText('Post anyway', { exact: true }).click();
       const published = await publishCall;
       assert.equal(published.postDataJSON().target_crawl_id, CRAWL_LIVE_ID, 'Post crawl publishes this crawl');
       await page.waitForURL((url) => url.pathname === '/', { timeout: 20000, waitUntil: 'commit' });
-      ok('one tap on Post crawl posts the crawl after the usual no-photo check, and lands on Home');
+      ok('Post crawl without a photo asks first; Post anyway posts it and lands on Home');
       assert.deepEqual(dialogs, []);
       assert.deepEqual(errors, []);
       await context.close();

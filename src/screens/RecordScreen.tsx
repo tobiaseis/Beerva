@@ -246,6 +246,8 @@ export const RecordScreen = ({ navigation }: any) => {
   const [crawlPubAction, setCrawlPubAction] = useState<'change' | 'next' | null>(null);
   const [crawlPubDraft, setCrawlPubDraft] = useState('');
   const [photoWarningAction, setPhotoWarningAction] = useState<'next' | 'end' | null>(null);
+  // Set only when the no-photo warning opens, so its words hold while it fades out.
+  const [photoWarningKind, setPhotoWarningKind] = useState<'next' | 'end'>('next');
   const [rouletteVisible, setRouletteVisible] = useState(false);
   const [rouletteLoading, setRouletteLoading] = useState(false);
   const [rouletteError, setRouletteError] = useState<string | null>(null);
@@ -265,6 +267,10 @@ export const RecordScreen = ({ navigation }: any) => {
   const passiveLocationAttempted = useRef(false);
   const passiveSeedAttempted = useRef(false);
   const photoWarningBypassAction = useRef<'next' | 'end' | null>(null);
+  const askAboutMissingPhoto = (action: 'next' | 'end') => {
+    setPhotoWarningKind(action);
+    setPhotoWarningAction(action);
+  };
   const chugAnalysisRunRef = useRef(0);
   const lastSavedComment = useRef<{ sessionId: string | null; comment: string }>({
     sessionId: null,
@@ -1798,7 +1804,7 @@ export const RecordScreen = ({ navigation }: any) => {
       return;
     }
     if (!existingImageUrl && selectedImages.length === 0 && photoWarningBypassAction.current !== 'next') {
-      setPhotoWarningAction('next');
+      askAboutMissingPhoto('next');
       return;
     }
     
@@ -1865,7 +1871,7 @@ export const RecordScreen = ({ navigation }: any) => {
       return;
     }
     if (!existingImageUrl && selectedImages.length === 0 && photoWarningBypassAction.current !== 'end') {
-      setPhotoWarningAction('end');
+      askAboutMissingPhoto('end');
       return;
     }
 
@@ -1943,6 +1949,10 @@ export const RecordScreen = ({ navigation }: any) => {
     if (!activeSession) return;
     if (sessionBeers.length === 0) {
       showAlert('Add a drink first', 'A session needs at least one drink before it can be posted.');
+      return;
+    }
+    if (!existingImageUrl && selectedImages.length === 0 && photoWarningBypassAction.current !== 'end') {
+      askAboutMissingPhoto('end');
       return;
     }
 
@@ -2126,6 +2136,28 @@ export const RecordScreen = ({ navigation }: any) => {
       </View>
       <Text style={styles.characterCount}>{comment.length}/220</Text>
     </View>
+  );
+
+  // While the night has no photo: a big card that is hard to miss. Once there
+  // are photos, the strip shows them with its own add tile.
+  const renderPhotoCard = () => (
+    <TouchableOpacity
+      style={[styles.photoCard, savingPhoto ? styles.photoCardBusy : null]}
+      onPress={() => setPhotoChoiceVisible(true)}
+      disabled={savingPhoto}
+      activeOpacity={0.78}
+      accessibilityRole="button"
+      accessibilityLabel="Add a photo of tonight"
+      accessibilityState={{ disabled: savingPhoto, busy: savingPhoto }}
+    >
+      <View style={styles.photoCardIcon}>
+        {savingPhoto ? <ActivityIndicator color={colors.primary} size="small" /> : <Camera color={colors.primary} size={24} />}
+      </View>
+      <View style={styles.photoCardText}>
+        <Text style={styles.photoCardTitle}>{savingPhoto ? 'Saving photo...' : 'Add a photo'}</Text>
+        <Text style={styles.photoCardHint}>Show your mates what the night looked like.</Text>
+      </View>
+    </TouchableOpacity>
   );
 
   const renderPhotoStrip = () => (selectedImages.length > 0 ? (
@@ -2510,18 +2542,9 @@ export const RecordScreen = ({ navigation }: any) => {
         onRemove={removeBeerFromSession}
       />
 
+      {selectedImages.length === 0 ? renderPhotoCard() : renderPhotoStrip()}
+
       <View style={styles.secondaryActions}>
-        <TouchableOpacity
-          style={[styles.secondaryAction, savingPhoto ? styles.secondaryActionBusy : null]}
-          onPress={() => setPhotoChoiceVisible(true)}
-          disabled={savingPhoto || selectedImages.length >= MAX_SESSION_PHOTOS}
-          activeOpacity={0.76}
-          accessibilityRole="button"
-          accessibilityLabel="Add a photo"
-        >
-          {savingPhoto ? <ActivityIndicator color={colors.primary} size="small" /> : <Camera color={colors.primary} size={18} />}
-          <Text style={styles.secondaryActionText}>{savingPhoto ? 'Saving photo...' : 'Photo'}</Text>
-        </TouchableOpacity>
         {!activeCrawl ? (
           <TouchableOpacity
             style={[styles.secondaryAction, captionOpen ? styles.secondaryActionOn : null]}
@@ -2550,7 +2573,6 @@ export const RecordScreen = ({ navigation }: any) => {
         ) : null}
       </View>
 
-      {renderPhotoStrip()}
       {activeCrawl || captionOpen ? renderCaptionComposer() : null}
       {renderBuddies(session)}
 
@@ -2632,26 +2654,30 @@ export const RecordScreen = ({ navigation }: any) => {
         <View style={styles.photoChoiceBackdrop}>
           <View style={styles.photoChoiceSheet}>
             <View style={styles.photoChoiceHeader}>
-              <Text style={styles.photoChoiceTitle}>No Photo Added</Text>
+              <Text style={styles.photoChoiceTitle}>No photo added</Text>
               <TouchableOpacity
                 style={styles.photoChoiceClose}
                 onPress={() => setPhotoWarningAction(null)}
                 hitSlop={{ top: 10, right: 10, bottom: 10, left: 10 }}
+                accessibilityRole="button"
+                accessibilityLabel="Close"
               >
                 <X color={colors.text} size={22} />
               </TouchableOpacity>
             </View>
 
             <Text style={[styles.sectionLabel, { marginBottom: 12 }]}>
-              Are you sure you want to move on without a photo?
+              {photoWarningKind === 'end'
+                ? 'Are you sure you want to post without a photo?'
+                : 'Are you sure you want to move on without a photo?'}
             </Text>
 
-            <TouchableOpacity style={styles.photoChoiceOption} onPress={() => { photoWarningBypassAction.current = null; setPhotoWarningAction(null); setPhotoChoiceVisible(true); }} activeOpacity={0.76}>
+            <TouchableOpacity style={styles.photoChoiceOption} onPress={() => { photoWarningBypassAction.current = null; setPhotoWarningAction(null); setPhotoChoiceVisible(true); }} activeOpacity={0.76} accessibilityRole="button">
               <View style={styles.photoChoiceIcon}>
                 <Camera color={colors.primary} size={22} />
               </View>
               <View style={styles.photoChoiceText}>
-                <Text style={styles.photoChoiceLabel}>Add Photo</Text>
+                <Text style={styles.photoChoiceLabel}>Add a photo</Text>
               </View>
             </TouchableOpacity>
 
@@ -2660,13 +2686,13 @@ export const RecordScreen = ({ navigation }: any) => {
               setPhotoWarningAction(null);
               photoWarningBypassAction.current = action;
               if (action === 'next') handleNextCrawlStop();
-              else if (action === 'end') handleEndPubCrawl();
-            }} activeOpacity={0.76}>
+              else if (action === 'end') (activeCrawl ? handleEndPubCrawl : endSession)();
+            }} activeOpacity={0.76} accessibilityRole="button">
               <View style={[styles.photoChoiceIcon, {backgroundColor: colors.surface}]}>
                 <CheckCircle2 color={colors.textMuted} size={22} />
               </View>
               <View style={styles.photoChoiceText}>
-                <Text style={styles.photoChoiceLabel}>Move On</Text>
+                <Text style={styles.photoChoiceLabel}>{photoWarningKind === 'end' ? 'Post anyway' : 'Move on'}</Text>
               </View>
             </TouchableOpacity>
           </View>
@@ -2687,6 +2713,8 @@ export const RecordScreen = ({ navigation }: any) => {
                 style={styles.photoChoiceClose}
                 onPress={() => setPubCategoryChoiceVisible(false)}
                 hitSlop={{ top: 10, right: 10, bottom: 10, left: 10 }}
+                accessibilityRole="button"
+                accessibilityLabel="Close"
               >
                 <X color={colors.text} size={22} />
               </TouchableOpacity>
@@ -2740,6 +2768,8 @@ export const RecordScreen = ({ navigation }: any) => {
                 onPress={closePhotoSaveSheet}
                 disabled={savingDevicePhoto}
                 hitSlop={{ top: 10, right: 10, bottom: 10, left: 10 }}
+                accessibilityRole="button"
+                accessibilityLabel="Close"
               >
                 <X color={colors.text} size={22} />
               </TouchableOpacity>
@@ -2783,6 +2813,8 @@ export const RecordScreen = ({ navigation }: any) => {
                 style={styles.photoChoiceClose}
                 onPress={() => setPhotoChoiceVisible(false)}
                 hitSlop={{ top: 10, right: 10, bottom: 10, left: 10 }}
+                accessibilityRole="button"
+                accessibilityLabel="Close"
               >
                 <X color={colors.text} size={22} />
               </TouchableOpacity>
@@ -3176,13 +3208,50 @@ const styles = StyleSheet.create({
     borderColor: colors.primaryBorder,
     backgroundColor: colors.primarySoft,
   },
-  secondaryActionBusy: {
-    opacity: 0.7,
-  },
   secondaryActionText: {
     ...typography.caption,
     fontFamily: fontFamily.bodySemiBold,
     color: colors.text,
+  },
+  photoCard: {
+    minHeight: 76,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    borderRadius: radius.xl,
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    borderColor: colors.primaryBorder,
+    backgroundColor: colors.primarySoft,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+  },
+  photoCardBusy: {
+    opacity: 0.7,
+  },
+  photoCardIcon: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.background,
+  },
+  photoCardText: {
+    flex: 1,
+    minWidth: 0,
+  },
+  photoCardTitle: {
+    ...typography.body,
+    fontFamily: fontFamily.bodySemiBold,
+    color: colors.primary,
+    fontSize: 17,
+    lineHeight: 22,
+  },
+  photoCardHint: {
+    ...typography.caption,
+    fontSize: 13,
+    lineHeight: 18,
   },
   photoStripBlock: {
     marginTop: -4,
@@ -3324,8 +3393,8 @@ const styles = StyleSheet.create({
     color: colors.text,
   },
   photoChoiceClose: {
-    width: 34,
-    height: 34,
+    width: 44,
+    height: 44,
     borderRadius: radius.pill,
     alignItems: 'center',
     justifyContent: 'center',

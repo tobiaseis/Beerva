@@ -132,6 +132,32 @@ const {
     assert.ok(!record.includes(gone), `the review step is gone: ${gone}`);
   }
   assert.match(record, /renderCaptionComposer\(\)/);
+
+  // A night without a photo asks before posting, like a crawl does.
+  assert.match(
+    record,
+    /const endSession = async \(\) => \{[\s\S]{0,400}!existingImageUrl && selectedImages\.length === 0 && photoWarningBypassAction\.current !== 'end'[\s\S]{0,80}askAboutMissingPhoto\('end'\)/,
+    'Post night asks first when there is no photo'
+  );
+  assert.match(record, /else if \(action === 'end'\) \(activeCrawl \? handleEndPubCrawl : endSession\)\(\);/, 'Post anyway posts a night or a crawl');
+  assert.match(record, /photoWarningKind === 'end'\s*\? 'Are you sure you want to post without a photo\?'\s*: 'Are you sure you want to move on without a photo\?'/, 'the warning says what happens next');
+  assert.match(record, /photoWarningKind === 'end' \? 'Post anyway' : 'Move on'/);
+  assert.match(record, /const askAboutMissingPhoto = [\s\S]{0,80}setPhotoWarningKind\(action\);\s*setPhotoWarningAction\(action\);/, 'the warning keeps its words while it fades out');
+
+  // Hard to miss: a big Add a photo card while the night has no photo, in
+  // place of the small Photo chip. Once there are photos, the strip shows
+  // them with its own add tile.
+  assert.match(record, /\{selectedImages\.length === 0 \? renderPhotoCard\(\) : renderPhotoStrip\(\)\}/);
+  assert.match(record, /accessibilityLabel="Add a photo of tonight"/);
+  assert.ok(!record.includes('accessibilityLabel="Add a photo"'), 'the small Photo chip is gone');
+  const cardHeight = Number((record.match(/photoCard: \{[^}]*?minHeight: (\d+)/) || [])[1]);
+  assert.ok(cardHeight >= 72, `the photo card is big enough to notice (${cardHeight}px)`);
+
+  // The sheets' close buttons are 44 px and say what they do.
+  const closeSize = Number((record.match(/photoChoiceClose: \{\s*width: (\d+)/) || [])[1]);
+  assert.ok(closeSize >= 44, `sheet close buttons are at least 44 px (${closeSize}px)`);
+  const closeButtons = record.split('style={styles.photoChoiceClose}').slice(1);
+  assert.ok(closeButtons.length >= 4 && closeButtons.every((rest) => rest.slice(0, 300).includes('accessibilityLabel="Close"')), 'every sheet close button is named Close');
   // Crawl stops keep their own caption during the night.
   assert.match(record, /activeCrawl \|\| captionOpen \? renderCaptionComposer\(\)/);
 
