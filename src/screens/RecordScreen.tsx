@@ -267,6 +267,14 @@ export const RecordScreen = ({ navigation }: any) => {
   const passiveLocationAttempted = useRef(false);
   const passiveSeedAttempted = useRef(false);
   const photoWarningBypassAction = useRef<'next' | 'end' | null>(null);
+  const scrollRef = useRef<ScrollView>(null);
+
+  // Move to next bar sits below the tab, but its pub picker opens near the
+  // top. Scroll up to it, so the place to type the next bar is in view.
+  useEffect(() => {
+    if (!crawlPubAction) return;
+    scrollRef.current?.scrollTo({ y: 0, animated: true });
+  }, [crawlPubAction]);
   const askAboutMissingPhoto = (action: 'next' | 'end') => {
     setPhotoWarningKind(action);
     setPhotoWarningAction(action);
@@ -2601,6 +2609,7 @@ export const RecordScreen = ({ navigation }: any) => {
 
   return (
     <ScrollView
+      ref={scrollRef}
       style={styles.container}
       contentContainerStyle={[styles.scrollContent, { paddingTop: screenTopBarPaddingTop, paddingBottom: tabContentPaddingBottom }]}
       contentInsetAdjustmentBehavior="automatic"

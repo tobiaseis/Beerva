@@ -325,6 +325,10 @@ assert.doesNotMatch(recordScreenSource, /<AppButton\s+label="Turn into Pub Crawl
 // step in between. Cancelling the crawl stays a separate action.
 assert.match(recordScreenSource, /label=\{activeCrawl \? 'Post crawl' : 'Post night'\}\s+onPress=\{activeCrawl \? handleEndPubCrawl : endSession\}/, 'Post crawl posts the crawl through handleEndPubCrawl');
 assert.match(recordScreenSource, /onPress=\{activeCrawl \? handleCancelCrawl : cancelSession\}/, 'cancelling a crawl stays available during the night');
+// Move to next bar sits below the tab, but Where to next? opens near the top:
+// opening it (or Change current pub) scrolls the screen up to it.
+assert.match(recordScreenSource, /useEffect\(\(\) => \{\s*if \(!crawlPubAction\) return;\s*scrollRef\.current\?\.scrollTo\(\{ y: 0, animated: true \}\);\s*\}, \[crawlPubAction\]\);/, 'opening the pub picker scrolls up to it');
+assert.match(recordScreenSource, /<ScrollView\s+ref=\{scrollRef\}/, 'the Log screen scroll view can be scrolled from code');
 assert.match(recordScreenSource, /photoWarningBypassAction/, 'pub crawl photo warning should remember when the user chose to continue without a photo');
 assert.match(recordScreenSource, /photoWarningBypassAction\.current = action/, 'continuing without a photo should bypass the next repeated warning for the same action');
 assert.match(recordScreenSource, /const notifyMatesPubCrawlStarted = async/, 'pub crawl notifications should be isolated from conversion success handling');

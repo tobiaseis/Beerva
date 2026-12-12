@@ -508,7 +508,18 @@ const waitForMutation = async (mutations, table) => {
       await page.getByLabel('Move to next bar').click();
       await page.getByText('Are you sure you want to move on without a photo?', { exact: true }).waitFor({ timeout: 10000 });
       await page.getByText('Move on', { exact: true }).click();
-      await page.getByText('Where to next?', { exact: true }).waitFor({ timeout: 10000 });
+      const nextBar = page.getByText('Where to next?', { exact: true });
+      await nextBar.waitFor({ timeout: 10000 });
+      // The button sits below the tab; the picker opens near the top. The
+      // screen scrolls up to it rather than leaving it off screen.
+      let nextBarBox = null;
+      for (let tries = 0; tries < 20; tries += 1) {
+        nextBarBox = await nextBar.boundingBox();
+        if (nextBarBox && nextBarBox.y >= 0 && nextBarBox.y + nextBarBox.height <= 844) break;
+        await page.waitForTimeout(100);
+      }
+      assert.ok(nextBarBox && nextBarBox.y >= 0 && nextBarBox.y + nextBarBox.height <= 844, `Where to next? is on screen: ${JSON.stringify(nextBarBox)}`);
+      ok('Move to next bar scrolls up to Where to next?');
       ok('a crawl keeps the stop caption, change pub, the no-photo check and Where to next');
       await page.getByText('Cancel', { exact: true }).first().click();
       await page.getByText('Post crawl', { exact: true }).click();
