@@ -116,13 +116,19 @@ const main = async () => {
   } = wrappedLib;
 
   // Window and weekly cutoff (Copenhagen: UTC+1 in winter, UTC+2 in summer).
-  assert.equal(isWrappedOpen(new Date('2026-12-14T04:59:59Z')), false);
+  assert.equal(isWrappedOpen(new Date('2026-12-13T16:59:59Z')), false, 'opens Sunday 13 December 18:00');
+  assert.equal(isWrappedOpen(new Date('2026-12-13T17:00:00Z')), true);
   assert.equal(isWrappedOpen(new Date('2026-12-14T05:00:00Z')), true);
   assert.equal(isWrappedOpen(new Date('2027-02-01T04:59:59Z')), true);
   assert.equal(isWrappedOpen(new Date('2027-02-01T05:00:00Z')), false);
   const cutoffs = [
     ['2026-12-14T11:00:00Z', '2026-12-14T05:00:00.000Z'], // Monday noon
-    ['2026-12-14T04:00:00Z', '2026-12-07T05:00:00.000Z'], // Monday 05:00, still Sunday night
+    ['2026-12-13T04:59:59Z', '2026-12-07T05:00:00.000Z'], // launch day 05:59, still Saturday night
+    ['2026-12-13T05:00:00Z', '2026-12-13T05:00:00.000Z'], // launch day: up to Sunday 06:00
+    ['2026-12-13T17:00:00Z', '2026-12-13T05:00:00.000Z'], // launch, Sunday 18:00
+    ['2026-12-14T04:59:59Z', '2026-12-13T05:00:00.000Z'], // Monday 05:59, still Sunday night
+    ['2026-12-14T05:00:00Z', '2026-12-14T05:00:00.000Z'], // back to Mondays
+    ['2026-12-07T04:00:00Z', '2026-11-30T05:00:00.000Z'], // Monday 05:00, still Sunday night
     ['2026-12-20T22:00:00Z', '2026-12-14T05:00:00.000Z'], // Sunday 23:00
     ['2026-12-29T12:00:00Z', '2026-12-28T05:00:00.000Z'],
     ['2027-01-04T11:00:00Z', '2027-01-01T05:00:00.000Z'], // capped at the end of the year
@@ -137,7 +143,7 @@ const main = async () => {
   assert.equal(isSameCutoff('2026-12-14T05:00:00+00:00', '2026-12-14T05:00:00.000Z'), true);
   assert.equal(isSameCutoff('2026-12-14T05:00:00+00:00', '2026-12-07T05:00:00.000Z'), false);
   assert.equal(isSameCutoff('', ''), false);
-  console.log('ok   window and cutoff: Monday 06:00 Copenhagen, summer time, capped at New Year');
+  console.log('ok   window and cutoff: opens Sun 13 Dec 18:00, launch day to Sun 06:00, then Monday 06:00, summer time, capped at New Year');
 
   // Mapper.
   const wrapped = mapWrapped(fixtureRow);
@@ -288,6 +294,18 @@ const main = async () => {
     },
     './supabase': { supabase: { rpc: async (name, args) => { rpcCalls.push({ name, args }); return rpcResponse; } } },
   });
+  rpcResponse = { data: { ...fixtureRow, cutoff: '2026-12-13T05:00:00+00:00', nights_out: 3 }, error: null };
+  const launchNight = await api.loadWrapped('launch', new Date('2026-12-13T17:05:00Z'));
+  assert.equal(launchNight.wrapped.nightsOut, 3);
+  await api.loadWrapped('launch', new Date('2026-12-13T22:30:00Z'));
+  assert.equal(rpcCalls.length, 1, 'launch night: one fetch');
+  rpcResponse = { data: { ...fixtureRow, cutoff: '2026-12-14T05:00:00+00:00', nights_out: 4 }, error: null };
+  const launchMonday = await api.loadWrapped('launch', new Date('2026-12-14T09:00:00Z'));
+  assert.equal(rpcCalls.length, 2, 'Monday after launch: one new fetch');
+  assert.equal(launchMonday.wrapped.nightsOut, 4);
+  rpcCalls.length = 0;
+  rpcResponse = { data: fixtureRow, error: null };
+
   const monday = new Date('2026-12-14T19:00:00Z');
   const first = await api.loadWrapped('me', monday);
   assert.equal(first.status, 'ready');
@@ -313,7 +331,7 @@ const main = async () => {
 
   rpcResponse = { data: null, error: null };
   assert.deepEqual(await api.loadWrapped('closed-user', new Date('2026-12-28T09:00:00Z')), { status: 'closed' }, 'outside the window the server sends nothing');
-  console.log('ok   loading: one fetch per Monday, saved per user, stale copy on failure, error and closed states');
+  console.log('ok   loading: one fetch on launch night and per Monday, saved per user, stale copy on failure, error and closed states');
 
   const pkg = JSON.parse(read('package.json') || '{}');
   if (pkg.scripts) {

@@ -1,6 +1,6 @@
 // Beerva Wrapped on a real Postgres engine (PGlite): drink kinds, the open
-// window and weekly cutoff, the personality pick, the Beerva-wide cache, and
-// one full Wrapped built from fixture nights.
+// window and weekly cutoff, the personality pick, the Beerva-wide cache, one
+// full Wrapped built from fixture nights, and the launch push and cron jobs.
 // Run: npm i --no-save @electric-sql/pglite && node scripts/sql/wrapped.check.mjs
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -95,28 +95,10 @@ assert.equal(await one(`select public.beerva_drink_stat_key($1)`, ["  Gordon's G
 assert.equal(await one(`select public.beerva_drink_stat_key($1)`, ['Æblecider Ø Å']), 'aeblecider o a');
 console.log('ok   drink kinds: shots, RTDs, wine and cocktails by name; a missing category is beer');
 
-// Open window and weekly cutoff.
+// Open window and weekly cutoff: checked below, once the launch-tonight
+// migration has moved the opening to Sunday 13 December 18:00.
 const cph = (local) => `timestamp '${local}' at time zone 'Europe/Copenhagen'`;
 const iso = (value) => new Date(value).toISOString();
-for (const [local, expected] of [
-  ['2026-12-14 05:59:59', false],
-  ['2026-12-14 06:00', true],
-  ['2027-02-01 05:59', true],
-  ['2027-02-01 06:00', false],
-]) {
-  assert.equal(await one(`select public.wrapped_is_open(${cph(local)})`), expected, `open at ${local}`);
-}
-for (const [local, expected] of [
-  ['2026-12-14 12:00', '2026-12-14T05:00:00.000Z'],
-  ['2026-12-14 05:00', '2026-12-07T05:00:00.000Z'],
-  ['2026-12-20 23:00', '2026-12-14T05:00:00.000Z'],
-  ['2027-01-04 12:00', '2027-01-01T05:00:00.000Z'],
-  ['2026-03-30 12:00', '2026-03-30T04:00:00.000Z'],
-  ['2026-03-30 05:30', '2026-03-23T05:00:00.000Z'],
-]) {
-  assert.equal(iso(await one(`select public.wrapped_cutoff(2026, ${cph(local)})`)), expected, `cutoff at ${local}`);
-}
-console.log('ok   open 14 Dec 06:00 to 1 Feb 06:00; cutoff is the last Monday 06:00, capped at New Year, across summer time');
 
 // Personality pick: strength = measure / threshold, ties by list order.
 const pick = (m) => one(
@@ -337,6 +319,9 @@ await db.exec(`
   );
   create table public.push_subscriptions (user_id uuid not null);
   create table public.native_push_tokens (user_id uuid not null);
+  create table public.follows (follower_id uuid not null, following_id uuid not null);
+  create table public.session_views (session_id uuid not null, viewer_id uuid not null);
+  create table public.pub_crawl_views (pub_crawl_id uuid not null, viewer_id uuid not null);
   create table public.engagement_push_log (
     user_id uuid not null, kind text not null check (kind in ('friday_nudge', 'weekly_recap')), week_start date not null,
     notification_id uuid references public.notifications(id) on delete set null, created_at timestamptz not null default now(),
@@ -349,10 +334,44 @@ await db.exec(`
   create function cron.unschedule(job_name text) returns boolean language sql as
     $$ with gone as (delete from cron.job where jobname = job_name returning 1) select exists (select 1 from gone) $$;
 `);
+await db.exec(extractFunction('queue_weekly_recaps'));
+await q(`select cron.schedule('beerva-weekly-recap', '*/15 16-18 * * 0', 'select public.queue_weekly_recaps();')`);
 const launchSql = fs.readFileSync(path.join(migrationsDir, '20261202130000_add_wrapped_launch.sql'), 'utf8');
 await db.exec(launchSql);
 await db.exec(launchSql);
-console.log('ok   launch migration applies cleanly (and re-applies)');
+// Launch moved a night early, to Sunday 13 December 18:00.
+const tonightSql = fs.readFileSync(path.join(migrationsDir, '20261213120000_launch_wrapped_tonight.sql'), 'utf8');
+await db.exec(tonightSql);
+await db.exec(tonightSql);
+console.log('ok   launch and launch-tonight migrations apply cleanly (and re-apply)');
+
+for (const [local, expected] of [
+  ['2026-12-13 17:59:59', false],
+  ['2026-12-13 18:00', true],
+  ['2026-12-14 06:00', true],
+  ['2027-02-01 05:59', true],
+  ['2027-02-01 06:00', false],
+]) {
+  assert.equal(await one(`select public.wrapped_is_open(${cph(local)})`), expected, `open at ${local}`);
+}
+for (const [local, expected] of [
+  ['2026-12-13 05:59', '2026-12-07T05:00:00.000Z'],
+  ['2026-12-13 06:00', '2026-12-13T05:00:00.000Z'],
+  ['2026-12-13 18:00', '2026-12-13T05:00:00.000Z'],
+  ['2026-12-14 05:59', '2026-12-13T05:00:00.000Z'],
+  ['2026-12-14 06:00', '2026-12-14T05:00:00.000Z'],
+  ['2026-12-14 12:00', '2026-12-14T05:00:00.000Z'],
+  ['2026-12-07 05:00', '2026-11-30T05:00:00.000Z'],
+  ['2026-12-20 23:00', '2026-12-14T05:00:00.000Z'],
+  ['2027-01-04 12:00', '2027-01-01T05:00:00.000Z'],
+  ['2026-03-30 12:00', '2026-03-30T04:00:00.000Z'],
+  ['2026-03-30 05:30', '2026-03-23T05:00:00.000Z'],
+]) {
+  assert.equal(iso(await one(`select public.wrapped_cutoff(2026, ${cph(local)})`)), expected, `cutoff at ${local}`);
+}
+const launchNight = await one(`select public.build_wrapped($1, 2026, ${cph('2026-12-13 18:00')})`, [ME]);
+assert.equal(iso(launchNight.cutoff), '2026-12-13T05:00:00.000Z', 'launch night counts up to Sunday 06:00');
+console.log('ok   open 13 Dec 18:00 to 1 Feb 06:00; cutoff Sunday 06:00 on launch day, then the last Monday 06:00, capped at New Year, across summer time');
 
 await q(`insert into public.notifications (user_id, type) values ($1, 'wrapped'), ($1, 'mate_challenge_result')`, [ME]);
 await assert.rejects(() => q(`insert into public.notifications (user_id, type) values ($1, 'wrapped_typo')`, [ME]), /notifications_type_check/);
@@ -362,31 +381,48 @@ await q(`insert into public.native_push_tokens values ($1)`, [ADMIN]);
 await q(`update public.profiles set engagement_pushes_enabled = false where id = $1`, [LOW]);
 
 const inWindow = await one(`
-  select timezone('Europe/Copenhagen', now())::date = date '2026-12-14'
+  select timezone('Europe/Copenhagen', now())::date = date '2026-12-13'
      and timezone('Europe/Copenhagen', now())::time >= time '18:00'
      and timezone('Europe/Copenhagen', now())::time < time '19:30'
 `);
 if (!inWindow) {
-  assert.equal(await one(`select public.queue_wrapped_launch()`), 0, 'outside Monday 14 December 18:00-19:30 nothing is sent');
+  assert.equal(await one(`select public.queue_wrapped_launch()`), 0, 'outside Sunday 13 December 18:00-19:30 nothing is sent');
 }
 assert.equal(await one(`select public.queue_wrapped_launch(true)`), 1, 'only ME: FEW and ADMIN have under 3 nights, LOW turned pushes off');
 const sent = await q(`select user_id, actor_id, type, reference_id, metadata from public.notifications`);
 assert.deepEqual(sent, [{ user_id: ME, actor_id: ME, type: 'wrapped', reference_id: null, metadata: { year: 2026 } }]);
-const logged = await q(`select kind, week_start::text as week_start, notification_id is not null as linked from public.engagement_push_log`);
-assert.deepEqual(logged, [{ kind: 'wrapped', week_start: '2026-12-14', linked: true }]);
+const recapWeek = await one(`select public.beerva_drinking_week(now())::text`);
+const logged = await q(`select kind, week_start::text as week_start, notification_id is not null as linked from public.engagement_push_log order by kind desc`);
+assert.deepEqual(logged, [
+  { kind: 'wrapped', week_start: '2026-12-13', linked: true },
+  { kind: 'weekly_recap', week_start: recapWeek, linked: false },
+], 'Wrapped also stands in for this week\'s recap push');
 assert.equal(await one(`select public.queue_wrapped_launch(true)`), 0, 'never twice');
 await q(`update public.profiles set engagement_pushes_enabled = true where id = $1`, [LOW]);
 assert.equal(await one(`select public.queue_wrapped_launch(true, $1)`, [FEW]), 0, 'only_user_id: FEW is not eligible');
 assert.equal(await one(`select public.queue_wrapped_launch(true, $1)`, [LOW]), 1, 'only_user_id: LOW now gets it');
 console.log('ok   launch push: eligible people with pushes on, once each');
 
+// The recap that evening: everyone who was out this week, except those who got Wrapped.
+await q(`insert into public.sessions (user_id, status, started_at, pub_name) values ($1, 'published', now(), 'Recap Bar'), ($2, 'published', now(), 'Recap Bar'), ($3, 'published', now(), 'Recap Bar')`, [ME, FEW, ADMIN]);
+assert.equal(await one(`select public.queue_weekly_recaps(true)`), 2, 'recaps for FEW and ADMIN');
+const recaps = await q(`select user_id from public.notifications where type = 'weekly_recap' order by user_id`);
+assert.deepEqual(recaps, [{ user_id: FEW }, { user_id: ADMIN }], 'ME got Wrapped instead; LOW was not out this week');
+await q(`delete from public.sessions where pub_name = 'Recap Bar'`);
+console.log('ok   recap push: skipped for whoever got the Wrapped push');
+
 const job = await q(`select schedule, command from cron.job where jobname = 'beerva-wrapped-launch'`);
 assert.equal(job.length, 1, 'one cron job, even after re-applying');
-assert.equal(job[0].schedule, '*/15 16-18 * * 1');
-assert.match(job[0].command, /select public\.queue_wrapped_launch\(\);/);
-assert.match(job[0].command, /cron\.unschedule\('beerva-wrapped-launch'\)[\s\S]*2026-12-15 00:00/, 'the job removes itself after launch day');
+assert.equal(job[0].schedule, '*/15 16-18 13 12 *');
+assert.match(job[0].command, /select public\.queue_wrapped_launch\(\);\s*select public\.queue_weekly_recaps\(\);/, 'Wrapped first, then the recaps');
+assert.match(job[0].command, /cron\.unschedule\('beerva-wrapped-launch'\)[\s\S]*2026-12-13 19:30/, 'the job removes itself after the launch window');
+const recapJob = await q(`select schedule, command from cron.job where jobname = 'beerva-weekly-recap'`);
+assert.equal(recapJob.length, 1, 'one recap job, even after re-applying');
+assert.equal(recapJob[0].schedule, '*/15 16-18 * * 0');
+assert.match(recapJob[0].command, /select public\.queue_weekly_recaps\(\)\s*where timezone\('Europe\/Copenhagen', now\(\)\)::date <> date '2026-12-13'/, 'the recap job sits out launch day');
+await q(recapJob[0].command);
 await assert.rejects(() => asUser(ME, `select public.queue_wrapped_launch(true)`), /permission denied/);
-console.log('ok   launch cron: Mondays 16-18 UTC every 15 minutes, gone after launch day; clients cannot queue');
+console.log('ok   launch cron: 13 Dec 16-18 UTC every 15 minutes, then gone; recap job sits out that day; clients cannot queue');
 
 const mix = await q(fs.readFileSync(path.join(repo, 'scripts/sql/wrappedPersonalityMix.sql'), 'utf8'));
 assert.ok(mix.length > 0, 'the mix query lists the eligible people by type');

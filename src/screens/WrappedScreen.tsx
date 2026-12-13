@@ -135,7 +135,7 @@ export const WrappedScreen = () => {
     const message = state.status === 'ready'
       ? { title: 'Not enough nights for a Wrapped yet.', body: 'Three nights out in 2026 unlocks it. It updates every Monday.' }
       : state.status === 'closed'
-        ? { title: 'Beerva Wrapped opens on Monday 14 December.', body: 'Your year in pints, ready to share.' }
+        ? { title: 'Beerva Wrapped opens on Sunday 13 December at 18:00.', body: 'Your year in pints, ready to share.' }
         : { title: 'Your Wrapped didn’t load.', body: 'Check your connection and try again.' };
     content = (
       <WrappedCardProvider width={card.width} reduceMotion={reduceMotion}>

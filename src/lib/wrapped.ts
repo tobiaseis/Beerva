@@ -4,11 +4,14 @@
 import { getHangoverLabel } from './hangoverLabels';
 
 export const WRAPPED_YEAR = 2026;
-// Monday 14 December 2026 06:00 and Monday 1 February 2027 06:00 Copenhagen
-// (UTC+1 in winter), and the end of the year, 1 January 2027 06:00.
-const OPENS_AT = Date.parse('2026-12-14T05:00:00Z');
+// Opens Sunday 13 December 2026 18:00 and closes Monday 1 February 2027 06:00
+// Copenhagen (UTC+1 in winter); the year ends 1 January 2027 06:00.
+const OPENS_AT = Date.parse('2026-12-13T17:00:00Z');
 const CLOSES_AT = Date.parse('2027-02-01T05:00:00Z');
 const YEAR_END = Date.parse('2027-01-01T05:00:00Z');
+// Launch day counts up to that Sunday 06:00 rather than the Monday before.
+const LAUNCH_DAY_START = Date.parse('2026-12-13T05:00:00Z');
+const LAUNCH_DAY_END = Date.parse('2026-12-14T05:00:00Z');
 const TIME_ZONE = 'Europe/Copenhagen';
 const DAY_ROLLOVER_HOURS = 6;
 const HOUR_MS = 60 * 60 * 1000;
@@ -295,8 +298,12 @@ const copenhagenSixAm = (year: number, month: number, day: number) => {
 };
 
 // The most recent Monday 06:00 Copenhagen at or before now, capped at the end
-// of the year. Matches wrapped_cutoff() in the database.
+// of the year; on launch day, Sunday 13 December, that morning 06:00.
+// Matches wrapped_cutoff() in the database.
 export const getWrappedCutoff = (now: Date) => {
+  if (now.getTime() >= LAUNCH_DAY_START && now.getTime() < LAUNCH_DAY_END) {
+    return new Date(LAUNCH_DAY_START).toISOString();
+  }
   const drinkingDay = getCopenhagenParts(new Date(now.getTime() - DAY_ROLLOVER_HOURS * HOUR_MS));
   const weekday = new Date(Date.UTC(drinkingDay.year, drinkingDay.month - 1, drinkingDay.day)).getUTCDay();
   const daysSinceMonday = (weekday + 6) % 7;

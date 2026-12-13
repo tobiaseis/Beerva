@@ -1,11 +1,11 @@
--- Beerva Wrapped launch rehearsal. Builds everyone's Wrapped the way Monday
--- will, times it, and counts who gets what. It sends nothing and keeps
+-- Beerva Wrapped launch rehearsal. Builds everyone's Wrapped the way launch
+-- night will, times it, and counts who gets what. It sends nothing and keeps
 -- nothing: it always ends with an "error" that holds the results, and that
 -- error undoes the one cache row it touched. Supabase may warn that the query
 -- deletes data; confirm, the delete is undone too.
 --
 -- Read the result like this:
---   first open  = what Monday's first visitor waits for (Beerva-wide totals plus
+--   first open  = what the first visitor waits for (Beerva-wide totals plus
 --                 the slowest Wrapped). It must stay well under the app time limit.
 --   launch job  = how long the 18:00 job takes to queue every push.
 --   personalities = no type should be over 40%.
@@ -29,7 +29,7 @@ declare
   app_limit text;
   job_limit text;
 begin
-  -- Monday's first visitor finds no Beerva-wide totals for the new week yet.
+  -- The first visitor finds no Beerva-wide totals for the new cutoff yet.
   delete from public.wrapped_global_stats where year = 2026 and cutoff = cutoff_at;
   started := clock_timestamp();
   perform public.wrapped_global(2026, cutoff_at);
