@@ -88,6 +88,8 @@ const {
   const header = read('src/screens/log/LiveNightHeader.tsx');
   const quickAdd = read('src/screens/log/QuickAddDrinks.tsx');
   const tab = read('src/screens/log/NightTab.tsx');
+  const actionsPath = path.join(root, 'src/screens/log/NightActionTiles.tsx');
+  const actions = fs.existsSync(actionsPath) ? fs.readFileSync(actionsPath, 'utf8') : '';
   const chips = read('src/screens/log/PubChipRow.tsx');
 
   // Idle: start a night, with nearby and recent pubs, roulette and a crawl toggle.
@@ -123,7 +125,7 @@ const {
   assert.match(record, /<ChugBottleButton onPress=\{openChugFlow\} \/>/);
   assert.match(record, /<DrinkingBuddiesPicker/);
   assert.match(record, /<AppButton\s+label=\{activeCrawl \? 'Post crawl' : 'Post night'\}\s+onPress=\{activeCrawl \? handleEndPubCrawl : endSession\}/, 'one tap on the brass button posts the night or the crawl');
-  assert.match(record, /Move to next bar/);
+  assert.match(actions, /accessibilityLabel="Move to next bar"/);
   assert.match(record, /styles\.crawlConvertButton/);
 
   // Posting: no separate review step. The caption, photos and buddies all
@@ -144,22 +146,48 @@ const {
   assert.match(record, /photoWarningKind === 'end' \? 'Post anyway' : 'Move on'/);
   assert.match(record, /const askAboutMissingPhoto = [\s\S]{0,80}setPhotoWarningKind\(action\);\s*setPhotoWarningAction\(action\);/, 'the warning keeps its words while it fades out');
 
-  // Hard to miss: a big Add a photo card while the night has no photo, in
-  // place of the small Photo chip. Once there are photos, the strip shows
-  // them with its own add tile.
-  assert.match(record, /\{selectedImages\.length === 0 \? renderPhotoCard\(\) : renderPhotoStrip\(\)\}/);
-  assert.match(record, /accessibilityLabel="Add a photo of tonight"/);
+  // Photo first: a row of big tiles right above "Another round?", the same
+  // size and shape as the drink tiles but brass-tinted so they stand apart.
+  // A night gets Add a photo + Caption; a crawl gets Add a photo + Next bar.
+  assert.ok(actions, 'the action tiles live in src/screens/log/NightActionTiles.tsx');
+  const tilesAt = record.indexOf('<NightActionTiles');
+  assert.ok(tilesAt > record.indexOf('<LiveNightHeader') && tilesAt < record.indexOf('<QuickAddDrinks'), 'the tiles sit above Another round?');
+  assert.ok(tilesAt > record.indexOf("crawlPubAction === 'next' ? ("), 'Where to next? stays above the tiles');
+  assert.match(record, /nextBar=\{activeCrawl && crawlPubAction !== 'next'/, 'Next bar hides while Where to next? is open');
+  assert.match(record, /caption=\{activeCrawl \? null :/, 'only a single night gets the Caption tile');
+  const photoAt = actions.indexOf('accessibilityLabel="Add a photo of tonight"');
+  assert.ok(photoAt > -1, 'the photo tile keeps its label');
+  for (const later of ["'Write a caption'", 'accessibilityLabel="Move to next bar"']) {
+    assert.ok(actions.indexOf(later) > photoAt, `the photo tile comes first, before ${later}`);
+  }
+  const tileStyle = (source) => (source.match(/\btile: \{([^}]*)\}/) || [])[1] || '';
+  const drinkTile = tileStyle(quickAdd);
+  const actionTile = tileStyle(actions);
+  for (const rule of [/flexBasis: '45%'/, /minHeight: 72/, /borderRadius: radius\.xl/, /flexDirection: 'row'/]) {
+    assert.match(drinkTile, rule);
+    assert.match(actionTile, rule, `action tiles match the drink tiles: ${rule}`);
+  }
+  assert.match(actionTile, /backgroundColor: colors\.primarySoft/, 'action tiles are brass-tinted');
+  assert.doesNotMatch(drinkTile, /primarySoft/, 'drink tiles stay plain');
+  // The big card and the small chips are gone; the photo strip and the
+  // night's caption open right under the tiles.
+  for (const gone of ['renderPhotoCard', 'styles.photoCard', 'styles.secondaryAction']) {
+    assert.ok(!record.includes(gone), `${gone} is gone`);
+  }
+  const stripAt = record.indexOf('{renderPhotoStrip()}');
+  const nightCaptionAt = record.indexOf('{!activeCrawl && captionOpen ? renderCaptionComposer() : null}');
+  assert.ok(stripAt > tilesAt && stripAt < record.indexOf('<QuickAddDrinks'), 'photos show right under the tiles');
+  assert.ok(nightCaptionAt > tilesAt && nightCaptionAt < record.indexOf('<QuickAddDrinks'), 'the caption opens right under the tiles');
   assert.ok(!record.includes('accessibilityLabel="Add a photo"'), 'the small Photo chip is gone');
-  const cardHeight = Number((record.match(/photoCard: \{[^}]*?minHeight: (\d+)/) || [])[1]);
-  assert.ok(cardHeight >= 72, `the photo card is big enough to notice (${cardHeight}px)`);
 
   // The sheets' close buttons are 44 px and say what they do.
   const closeSize = Number((record.match(/photoChoiceClose: \{\s*width: (\d+)/) || [])[1]);
   assert.ok(closeSize >= 44, `sheet close buttons are at least 44 px (${closeSize}px)`);
   const closeButtons = record.split('style={styles.photoChoiceClose}').slice(1);
   assert.ok(closeButtons.length >= 4 && closeButtons.every((rest) => rest.slice(0, 300).includes('accessibilityLabel="Close"')), 'every sheet close button is named Close');
-  // Crawl stops keep their own caption during the night.
-  assert.match(record, /activeCrawl \|\| captionOpen \? renderCaptionComposer\(\)/);
+  // Crawl stops keep their own caption open lower down, under the tab.
+  const crawlCaptionAt = record.indexOf('{activeCrawl ? renderCaptionComposer() : null}');
+  assert.ok(crawlCaptionAt > record.indexOf('<NightTab'), 'the stop caption stays under the tab');
 
   // No celebratory pop-ups for things the screen already shows.
   for (const alert of ["showAlert('Posted'", "showAlert('Crawl Finished'", "showAlert('Session started'", "showAlert('Pub Crawl Started'"]) {

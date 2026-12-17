@@ -435,6 +435,21 @@ const waitForMutation = async (mutations, table) => {
       await page.goto(`${base}/log`);
       await page.getByText('Another round?', { exact: true }).waitFor({ timeout: 20000 });
       assert.ok(await visible(page, '1:24'), 'the big timer shows time out');
+      // Photo first: Add a photo and Caption sit right above Another round?,
+      // the same size as the drink tiles, and on the first screen.
+      const photoTile = page.getByLabel('Add a photo of tonight');
+      await photoTile.waitFor({ timeout: 10000 });
+      const photoBox = await photoTile.boundingBox();
+      const captionBox = await page.getByLabel('Write a caption').boundingBox();
+      const roundBox = await page.getByText('Another round?', { exact: true }).boundingBox();
+      const drinkBox = await page.getByLabel(/^Add another Gin Hass/).boundingBox();
+      assert.ok(photoBox && photoBox.y >= 0 && photoBox.y + photoBox.height <= 844, `Add a photo is on the first screen: ${JSON.stringify(photoBox)}`);
+      assert.ok(photoBox.y + photoBox.height <= roundBox.y, `the tiles sit above Another round?: ${JSON.stringify({ photoBox, roundBox })}`);
+      assert.ok(captionBox && Math.abs(captionBox.y - photoBox.y) < 2 && captionBox.x > photoBox.x, `Caption sits to the right of Add a photo: ${JSON.stringify(captionBox)}`);
+      assert.ok(photoBox.height >= 72 && Math.abs(photoBox.width - drinkBox.width) < 2, `the tiles are as big as the drink tiles: ${JSON.stringify({ photoBox, drinkBox })}`);
+      const tileColour = (locator) => locator.evaluate((el) => getComputedStyle(el).backgroundColor);
+      assert.notEqual(await tileColour(photoTile), await tileColour(page.getByLabel(/^Add another Gin Hass/)), 'the action tiles have their own colour');
+      ok('Add a photo and Caption are drink-sized tiles above Another round?, on the first screen');
       await page.getByLabel('Add another Gin Hass').click();
       await page.getByText('Gin Hass', { exact: true }).nth(1).waitFor({ timeout: 15000 });
       const added = mutations.find((m) => m.method === 'POST' && m.table === 'session_beers');
@@ -455,14 +470,14 @@ const waitForMutation = async (mutations, table) => {
 
       assert.equal(await page.getByText('End night', { exact: true }).count(), 0, 'there is no separate End night step');
       assert.ok(await page.getByText('Post night', { exact: true }).count() === 1, 'Post night is on the live night');
-      const photoCard = page.getByLabel('Add a photo of tonight');
-      await photoCard.waitFor({ timeout: 10000 });
-      const cardBox = await photoCard.boundingBox();
-      assert.ok(cardBox && cardBox.height >= 72 && cardBox.width >= 300, `the Add a photo card is big: ${JSON.stringify(cardBox)}`);
-      ok('a night without a photo shows a big Add a photo card');
-
       await page.getByLabel('Write a caption').click();
-      await page.getByPlaceholder('How was it? Tag your mates with @').fill('Julefrokost warm-up');
+      const captionInput = page.getByPlaceholder('How was it? Tag your mates with @');
+      await captionInput.fill('Julefrokost warm-up');
+      const inputBox = await captionInput.boundingBox();
+      const roundNow = await page.getByText('Another round?', { exact: true }).boundingBox();
+      assert.ok(inputBox && roundNow && inputBox.y < roundNow.y, 'the caption opens right under its tile, above the drinks');
+      assert.ok(await page.getByText('Caption added', { exact: true }).count() === 1, 'the tile says the caption is there');
+      ok('the Caption tile opens the caption right under the tiles');
       await page.getByText('Post night', { exact: true }).click();
       await page.getByText('Are you sure you want to post without a photo?', { exact: true }).waitFor({ timeout: 10000 });
       assert.equal(mutations.filter((m) => m.table === 'sessions' && m.body && m.body.status === 'published').length, 0, 'nothing is posted while it asks');
@@ -505,13 +520,21 @@ const waitForMutation = async (mutations, table) => {
       await page.getByText('Caption for stop 2', { exact: true }).first().scrollIntoViewIfNeeded();
       assert.ok(await visible(page, 'Caption for stop 2'), 'each stop keeps its own caption during the crawl');
       assert.ok(await visible(page, 'Wrong pub? Change it'), 'the current stop can still be changed');
+      // A crawl's row is Add a photo + Next bar, above Another round?.
+      const crawlPhotoBox = await page.getByLabel('Add a photo of tonight').boundingBox();
+      const nextBarTileBox = await page.getByLabel('Move to next bar').boundingBox();
+      const crawlRoundBox = await page.getByText(/^(Another round|First round|What are you drinking)\?$/).first().boundingBox();
+      assert.ok(crawlPhotoBox && nextBarTileBox && Math.abs(nextBarTileBox.y - crawlPhotoBox.y) < 2 && nextBarTileBox.x > crawlPhotoBox.x, `Next bar sits to the right of Add a photo: ${JSON.stringify({ crawlPhotoBox, nextBarTileBox })}`);
+      assert.ok(nextBarTileBox.height >= 72 && nextBarTileBox.y + nextBarTileBox.height <= crawlRoundBox.y, 'Next bar is a big tile above the drinks');
+      assert.equal(await page.getByLabel('Write a caption').count(), 0, 'a crawl has no Caption tile; the stop caption is always open');
+      ok('a crawl shows Add a photo and Next bar tiles above the drinks');
       await page.getByLabel('Move to next bar').click();
       await page.getByText('Are you sure you want to move on without a photo?', { exact: true }).waitFor({ timeout: 10000 });
       await page.getByText('Move on', { exact: true }).click();
       const nextBar = page.getByText('Where to next?', { exact: true });
       await nextBar.waitFor({ timeout: 10000 });
-      // The button sits below the tab; the picker opens near the top. The
-      // screen scrolls up to it rather than leaving it off screen.
+      // The picker opens near the top. The screen scrolls up to it rather
+      // than leaving it off screen.
       let nextBarBox = null;
       for (let tries = 0; tries < 20; tries += 1) {
         nextBarBox = await nextBar.boundingBox();
@@ -520,6 +543,7 @@ const waitForMutation = async (mutations, table) => {
       }
       assert.ok(nextBarBox && nextBarBox.y >= 0 && nextBarBox.y + nextBarBox.height <= 844, `Where to next? is on screen: ${JSON.stringify(nextBarBox)}`);
       ok('Move to next bar scrolls up to Where to next?');
+      assert.equal(await page.getByLabel('Move to next bar').count(), 0, 'Next bar hides while Where to next? is open');
       ok('a crawl keeps the stop caption, change pub, the no-photo check and Where to next');
       await page.getByText('Cancel', { exact: true }).first().click();
       await page.getByText('Post crawl', { exact: true }).click();

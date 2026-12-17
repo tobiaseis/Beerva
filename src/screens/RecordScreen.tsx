@@ -94,6 +94,7 @@ import { MateChallengeLiveLine } from '../components/compete/MateChallengeLiveLi
 import { NightTab } from './log/NightTab';
 import { PubChipRow } from './log/PubChipRow';
 import { QuickAddDrinks } from './log/QuickAddDrinks';
+import { NightActionTiles } from './log/NightActionTiles';
 import { useBeverageCatalog } from '../lib/beverageCatalogContext';
 import { getCurrentDeviceLocation, getPreviouslyGrantedDeviceLocation } from '../lib/deviceLocation';
 import { MentionCandidate } from '../lib/mentions';
@@ -2146,28 +2147,6 @@ export const RecordScreen = ({ navigation }: any) => {
     </View>
   );
 
-  // While the night has no photo: a big card that is hard to miss. Once there
-  // are photos, the strip shows them with its own add tile.
-  const renderPhotoCard = () => (
-    <TouchableOpacity
-      style={[styles.photoCard, savingPhoto ? styles.photoCardBusy : null]}
-      onPress={() => setPhotoChoiceVisible(true)}
-      disabled={savingPhoto}
-      activeOpacity={0.78}
-      accessibilityRole="button"
-      accessibilityLabel="Add a photo of tonight"
-      accessibilityState={{ disabled: savingPhoto, busy: savingPhoto }}
-    >
-      <View style={styles.photoCardIcon}>
-        {savingPhoto ? <ActivityIndicator color={colors.primary} size="small" /> : <Camera color={colors.primary} size={24} />}
-      </View>
-      <View style={styles.photoCardText}>
-        <Text style={styles.photoCardTitle}>{savingPhoto ? 'Saving photo...' : 'Add a photo'}</Text>
-        <Text style={styles.photoCardHint}>Show your mates what the night looked like.</Text>
-      </View>
-    </TouchableOpacity>
-  );
-
   const renderPhotoStrip = () => (selectedImages.length > 0 ? (
     <View style={styles.photoStripBlock}>
       <View style={styles.photoStripHeader}>
@@ -2513,6 +2492,17 @@ export const RecordScreen = ({ navigation }: any) => {
         </Surface>
       ) : null}
 
+      <NightActionTiles
+        photoCount={selectedImages.length}
+        maxPhotos={MAX_SESSION_PHOTOS}
+        savingPhoto={savingPhoto}
+        onAddPhoto={() => setPhotoChoiceVisible(true)}
+        caption={activeCrawl ? null : { open: captionOpen, added: Boolean(comment.trim()), onToggle: () => setCaptionOpen((open) => !open) }}
+        nextBar={activeCrawl && crawlPubAction !== 'next' ? { busy: crawlBusy, stopNumber: crawlStopNumber, onPress: handleNextCrawlStop } : null}
+      />
+      {renderPhotoStrip()}
+      {!activeCrawl && captionOpen ? renderCaptionComposer() : null}
+
       {quickAddDrinks.length > 0 ? (
         <QuickAddDrinks
           title={sessionBeers.length > 0 ? 'Another round?' : 'First round?'}
@@ -2550,38 +2540,7 @@ export const RecordScreen = ({ navigation }: any) => {
         onRemove={removeBeerFromSession}
       />
 
-      {selectedImages.length === 0 ? renderPhotoCard() : renderPhotoStrip()}
-
-      <View style={styles.secondaryActions}>
-        {!activeCrawl ? (
-          <TouchableOpacity
-            style={[styles.secondaryAction, captionOpen ? styles.secondaryActionOn : null]}
-            onPress={() => setCaptionOpen((open) => !open)}
-            activeOpacity={0.76}
-            accessibilityRole="button"
-            accessibilityState={{ expanded: captionOpen }}
-            accessibilityLabel={captionOpen ? 'Hide caption' : 'Write a caption'}
-          >
-            <MessageSquare color={colors.primary} size={18} />
-            <Text style={styles.secondaryActionText}>{comment.trim() ? 'Caption added' : 'Caption'}</Text>
-          </TouchableOpacity>
-        ) : null}
-        {activeCrawl && crawlPubAction !== 'next' ? (
-          <TouchableOpacity
-            style={styles.secondaryAction}
-            onPress={handleNextCrawlStop}
-            disabled={crawlBusy}
-            activeOpacity={0.76}
-            accessibilityRole="button"
-            accessibilityLabel="Move to next bar"
-          >
-            {crawlBusy ? <ActivityIndicator color={colors.primary} size="small" /> : <Route color={colors.primary} size={18} />}
-            <Text style={styles.secondaryActionText}>Move to next bar</Text>
-          </TouchableOpacity>
-        ) : null}
-      </View>
-
-      {activeCrawl || captionOpen ? renderCaptionComposer() : null}
+      {activeCrawl ? renderCaptionComposer() : null}
       {renderBuddies(session)}
 
       <ChugBottleButton onPress={openChugFlow} />
@@ -3196,71 +3155,6 @@ const styles = StyleSheet.create({
   switchKnobOn: {
     alignSelf: 'flex-end',
     backgroundColor: colors.onPrimary,
-  },
-  secondaryActions: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 10,
-  },
-  secondaryAction: {
-    minHeight: 44,
-    paddingHorizontal: 14,
-    borderRadius: radius.pill,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.card,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  secondaryActionOn: {
-    borderColor: colors.primaryBorder,
-    backgroundColor: colors.primarySoft,
-  },
-  secondaryActionText: {
-    ...typography.caption,
-    fontFamily: fontFamily.bodySemiBold,
-    color: colors.text,
-  },
-  photoCard: {
-    minHeight: 76,
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    borderRadius: radius.xl,
-    borderWidth: 1.5,
-    borderStyle: 'dashed',
-    borderColor: colors.primaryBorder,
-    backgroundColor: colors.primarySoft,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 14,
-  },
-  photoCardBusy: {
-    opacity: 0.7,
-  },
-  photoCardIcon: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.background,
-  },
-  photoCardText: {
-    flex: 1,
-    minWidth: 0,
-  },
-  photoCardTitle: {
-    ...typography.body,
-    fontFamily: fontFamily.bodySemiBold,
-    color: colors.primary,
-    fontSize: 17,
-    lineHeight: 22,
-  },
-  photoCardHint: {
-    ...typography.caption,
-    fontSize: 13,
-    lineHeight: 18,
   },
   photoStripBlock: {
     marginTop: -4,
