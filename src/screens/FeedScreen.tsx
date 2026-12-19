@@ -865,6 +865,12 @@ export const FeedScreen = ({ route }: any) => {
     && liveMateSessions.some((session) => session.sessionId === selectedLiveMateSession.sessionId)
   );
 
+  // The latest numbers for the mate being previewed, so pints stay current
+  // if they add a drink while the preview is open.
+  const previewedLiveMateSession = (selectedLiveMateSession
+    && liveMateSessions.find((session) => session.sessionId === selectedLiveMateSession.sessionId))
+    || selectedLiveMateSession;
+
   const selectedLiveMateSessionUnavailable = Boolean(
     selectedLiveMateSession
     && liveMateSessions.length > 0
@@ -1859,7 +1865,7 @@ export const FeedScreen = ({ route }: any) => {
 
       <LiveSessionPhotoPreviewModal
         visible={livePhotoPreviewVisible}
-        session={selectedLiveMateSession}
+        session={previewedLiveMateSession}
         photos={livePhotoPreviewPhotos}
         loading={livePhotoPreviewLoading}
         error={livePhotoPreviewError}

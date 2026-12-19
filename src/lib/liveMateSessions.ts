@@ -126,3 +126,16 @@ export const formatLiveStartedLabel = (
   if (minutes <= 0) return `${hours}h`;
   return `${hours}h ${minutes}m`;
 };
+
+// The small line above a mate's live photos: "2.1 true pints" and "1h 10m out".
+export const formatLivePreviewStats = (
+  session: Pick<LiveMateSession, 'truePints' | 'startedAt'>,
+  now: Date = new Date()
+) => {
+  const elapsed = formatLiveStartedLabel(session.startedAt, now);
+  const pints = Number.isFinite(session.truePints) ? session.truePints : 0;
+  return {
+    pints: Math.round(pints * 10) === 0 ? 'No drinks yet' : formatLiveTruePints(pints),
+    time: elapsed === 'Just started' ? elapsed : `${elapsed} out`,
+  };
+};

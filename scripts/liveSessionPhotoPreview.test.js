@@ -152,6 +152,21 @@ const main = async () => {
   assert.match(modalSource, /CachedImage/, 'modal should render photos with CachedImage');
   assert.match(modalSource, /onScroll=\{handlePhotoScroll\}/, 'modal carousel should update active dot while scrolling');
 
+  // Pints and time out: one small line under the name, right above the photo.
+  const { formatLivePreviewStats } = liveMateSessions;
+  assert.equal(typeof formatLivePreviewStats, 'function', 'client should export formatLivePreviewStats');
+  const statsNow = new Date('2026-12-19T21:00:00Z');
+  assert.deepEqual(formatLivePreviewStats({ truePints: 2.14, startedAt: '2026-12-19T19:50:00Z' }, statsNow), { pints: '2.1 true pints', time: '1h 10m out' });
+  assert.deepEqual(formatLivePreviewStats({ truePints: 1, startedAt: '2026-12-19T20:35:00Z' }, statsNow), { pints: '1.0 true pint', time: '25m out' });
+  assert.deepEqual(formatLivePreviewStats({ truePints: 0, startedAt: null }, statsNow), { pints: 'No drinks yet', time: 'Just started' });
+  const statsAt = modalSource.indexOf('style={styles.stats}');
+  assert.ok(statsAt > modalSource.indexOf('style={styles.title}') && statsAt < modalSource.indexOf('{renderContent()}'), 'the stats sit under the name, above the photo');
+  assert.match(modalSource, /\{session && !unavailable \? \(\s*<View style=\{styles\.stats\}/, 'the stats hide once the night has ended');
+  assert.match(modalSource, /setInterval\(/, 'time out keeps ticking while the preview is open');
+  const statText = (modalSource.match(/statText: \{([^}]*)\}/) || [])[1] || '';
+  assert.match(statText, /fontSize: 1[23],/, 'the stats are small');
+  assert.match(statText, /color: colors\.textMuted/, 'the stats are subtle');
+
   const feedScreenSource = fs.readFileSync(path.join(root, 'src/screens/FeedScreen.tsx'), 'utf8');
   assert.match(feedScreenSource, /fetchLiveSessionPhotos/, 'FeedScreen should import the photo fetch helper');
   assert.match(feedScreenSource, /LiveMateSession/, 'FeedScreen should use the live session type');
@@ -164,6 +179,7 @@ const main = async () => {
   assert.match(feedScreenSource, /<LiveSessionPhotoPreviewModal/, 'FeedScreen should mount the preview modal');
   assert.match(feedScreenSource, /liveMateSessions\.some\(\(session\) => session\.sessionId === selectedLiveMateSession\.sessionId\)/, 'FeedScreen should detect when the selected live session disappears');
   assert.match(feedScreenSource, /setLivePhotoPreviewVisible\(false\)/, 'FeedScreen should close the preview when needed');
+  assert.match(feedScreenSource, /session=\{previewedLiveMateSession\}/, 'the preview shows the latest pints, not the ones from when it was tapped');
 };
 
 main()

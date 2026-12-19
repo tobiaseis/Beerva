@@ -10,15 +10,15 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
-import { ImageOff, RefreshCw, X } from 'lucide-react-native';
+import { Beer, Clock, ImageOff, RefreshCw, X } from 'lucide-react-native';
 
-import { getLiveMateDisplayName } from '../lib/liveMateSessions';
+import { formatLivePreviewStats, getLiveMateDisplayName } from '../lib/liveMateSessions';
 import type { LiveMateSession } from '../lib/liveMateSessions';
 import { getVisibleSessionPhotoUrls } from '../lib/sessionPhotos';
 import type { SessionPhoto } from '../lib/sessionPhotos';
 import { colors } from '../theme/colors';
 import { radius, shadows, spacing } from '../theme/layout';
-import { typography } from '../theme/typography';
+import { fontFamily, typography } from '../theme/typography';
 import { CachedImage } from './CachedImage';
 
 const MAX_MODAL_WIDTH = 540;
@@ -56,6 +56,16 @@ export const LiveSessionPhotoPreviewModal = ({
   useEffect(() => {
     setActivePhotoIndex(0);
   }, [session?.sessionId, photoUrls.join('|')]);
+
+  // Time out keeps counting while the preview is open.
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    if (!visible) return undefined;
+    setNow(new Date());
+    const timer = setInterval(() => setNow(new Date()), 30000);
+    return () => clearInterval(timer);
+  }, [visible]);
+  const stats = session ? formatLivePreviewStats(session, now) : null;
 
   const handlePhotoScroll = (event: any) => {
     const offsetX = event.nativeEvent.contentOffset.x;
@@ -167,6 +177,18 @@ export const LiveSessionPhotoPreviewModal = ({
             <View style={styles.headerCopy}>
               <Text style={styles.eyebrow}>Live preview</Text>
               <Text style={styles.title} numberOfLines={1}>{displayName}</Text>
+              {session && !unavailable ? (
+                <View style={styles.stats} accessible accessibilityLabel={`${stats?.pints}, ${stats?.time}`}>
+                  <View style={styles.stat}>
+                    <Beer color={colors.textMuted} size={13} />
+                    <Text style={styles.statText}>{stats?.pints}</Text>
+                  </View>
+                  <View style={styles.stat}>
+                    <Clock color={colors.textMuted} size={13} />
+                    <Text style={styles.statText}>{stats?.time}</Text>
+                  </View>
+                </View>
+              ) : null}
             </View>
             <TouchableOpacity
               style={styles.closeButton}
@@ -230,6 +252,26 @@ const styles = StyleSheet.create({
     ...typography.h3,
     color: colors.text,
     marginTop: 2,
+  },
+  stats: {
+    marginTop: 4,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    columnGap: 12,
+    rowGap: 2,
+  },
+  stat: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  statText: {
+    ...typography.caption,
+    fontFamily: fontFamily.bodyMedium,
+    fontSize: 13,
+    lineHeight: 17,
+    color: colors.textMuted,
   },
   closeButton: {
     width: 36,

@@ -320,13 +320,31 @@ const waitForMutation = async (mutations, table) => {
 
     // 7. Home: Out now strip opens a mate's live photos, and See all opens the list.
     {
-      const { context, page, errors } = await openContext(browser);
+      const { context, page, errors } = await openContext(browser, {
+        rpcOverrides: {
+          get_live_session_photos: () => [{ id: 'live-photo-1', session_id: '30000000-0000-4000-8000-000000000001', image_url: `${base}/apple-splash-1170-2532.png`, is_keeper: true, expires_at: null, created_at: new Date().toISOString() }],
+        },
+      });
       await page.goto(`${base}/`);
       await page.getByText('Out now', { exact: true }).waitFor({ timeout: 20000 });
       assert.equal(await page.getByLabel(/^Open live mates/).count(), 1, 'the header button is gone; only See all opens the list');
       await page.getByLabel('mads is out at Kroen. See their live photos').click();
       await page.getByText('Live preview', { exact: true }).waitFor({ timeout: 15000 });
       ok('tapping a face in Out now opens that mate\'s live photos');
+      // A small line with their pints and time out sits under the name, right above the photo.
+      const pints = page.getByText('2.1 true pints', { exact: true }).last();
+      await pints.waitFor({ timeout: 10000 });
+      const outFor = page.getByText(/^1h 1\dm out$/).last();
+      const photo = page.locator('img[src*="apple-splash-1170-2532"]').first();
+      await photo.waitFor({ timeout: 10000 });
+      const eyebrowBox = await page.getByText('Live preview', { exact: true }).boundingBox();
+      const pintsBox = await pints.boundingBox();
+      const outBox = await outFor.boundingBox();
+      const photoBox = await photo.boundingBox();
+      assert.ok(pintsBox.y > eyebrowBox.y && pintsBox.y + pintsBox.height <= photoBox.y, `the stats sit above the photo: ${JSON.stringify({ pintsBox, photoBox })}`);
+      assert.ok(Math.abs(outBox.y - pintsBox.y) < 3 && outBox.x > pintsBox.x, 'pints and time out share one line');
+      assert.ok(pintsBox.height <= 20, `the stats are small: ${pintsBox.height}px`);
+      ok('the live preview shows pints and time out in one small line above the photo');
       await page.keyboard.press('Escape');
       await page.goto(`${base}/`);
       await page.getByText('See all', { exact: true }).click();
